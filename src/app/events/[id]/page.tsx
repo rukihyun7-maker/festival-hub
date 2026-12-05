@@ -232,7 +232,7 @@ export default function EventDetailPage() {
           <div className="flex items-center gap-2 mb-3 flex-wrap">
             <span className={`badge ${t === 'apply' ? 'badge-warning' : 'badge-info'}`}>{t === 'apply' ? '신청형' : (event.category || '정보형')}</span>
             {t === 'apply' && <span className="badge">{event.category}</span>}
-            {event.deadline && <span className={`text-[11px] font-bold ${d !== null && d <= 3 ? 'text-danger' : 'text-warning'}`}>{deadlineLabel(event.deadline)}</span>}
+            {event.deadline && <span className={`text-[12px] font-bold ${d !== null && d <= 3 ? 'text-danger' : 'text-warning'}`}>{deadlineLabel(event.deadline)}</span>}
           </div>
           <div className="flex items-start gap-3">
             <h1 className="t-title mb-2 flex-1 min-w-0">{event.name}</h1>
@@ -302,11 +302,11 @@ export default function EventDetailPage() {
                           <span className="text-[13px] font-bold text-ink truncate">{s.type}</span>
                           <span className="text-[13px] font-extrabold text-accent-warm shrink-0" style={{ fontVariantNumeric: 'tabular-nums' }}>{s.count}{slotUnit(s)}</span>
                         </div>
-                        <div className="text-[11.5px] text-text-secondary">
+                        <div className="text-[12.5px] text-text-secondary">
                           참가비 {typeof s.fee === 'number' ? (s.fee > 0 ? `${s.fee.toLocaleString()}원` : '무료') : '행사 기본'}
                           {fac && ` · 시설 ${fac}`}
                         </div>
-                        {s.note && <div className="text-[11px] text-text-tertiary mt-0.5 leading-relaxed">{s.note}</div>}
+                        {s.note && <div className="text-[12px] text-text-tertiary mt-0.5 leading-relaxed">{s.note}</div>}
                       </div>
                     );
                   })}
@@ -320,20 +320,20 @@ export default function EventDetailPage() {
                 <p className="text-[12px] text-text-tertiary mb-3">이 행사 신청에 필요한 서류입니다. 표준 서류는 검증된 서류가 자동 첨부되고, 추가 서류는 신청 시 첨부합니다.</p>
                 {(event.required_docs?.standard?.length ?? 0) > 0 && (
                   <div className="mb-3">
-                    <div className="text-[11px] font-bold text-text-tertiary mb-1.5">표준 서류</div>
+                    <div className="text-[12px] font-bold text-text-tertiary mb-1.5">표준 서류</div>
                     <div className="flex flex-wrap gap-1.5">
                       {event.required_docs!.standard!.map((k) => (
-                        <span key={k} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#EAF3EC', color: '#2E7D46' }}>✓ {DOC_META[k]?.label ?? k}</span>
+                        <span key={k} className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#EAF3EC', color: '#2E7D46' }}>✓ {DOC_META[k]?.label ?? k}</span>
                       ))}
                     </div>
                   </div>
                 )}
                 {(event.required_docs?.extra?.length ?? 0) > 0 && (
                   <div>
-                    <div className="text-[11px] font-bold text-text-tertiary mb-1.5">추가 서류 · 신청 시 첨부</div>
+                    <div className="text-[12px] font-bold text-text-tertiary mb-1.5">추가 서류 · 신청 시 첨부</div>
                     <div className="flex flex-wrap gap-1.5">
                       {event.required_docs!.extra!.map((d, i) => (
-                        <span key={i} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'var(--warning-bg,#FBF5E6)', color: '#7A5B00' }}><Icon name="clip" size={13} /> {d.label}</span>
+                        <span key={i} className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: 'var(--warning-bg,#FBF5E6)', color: '#7A5B00' }}><Icon name="clip" size={13} /> {d.label}</span>
                       ))}
                     </div>
                   </div>
@@ -446,7 +446,7 @@ export default function EventDetailPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-[13px]" style={{ borderCollapse: 'collapse' }}>
                       <thead>
-                        <tr className="text-[11px] text-text-tertiary">
+                        <tr className="text-[12px] text-text-tertiary">
                           <th className="text-left font-semibold py-1.5 pr-2">항목</th>
                           <th className="text-left font-semibold py-1.5 pr-2">이 자리</th>
                           <th className="text-left font-semibold py-1.5">내 등록</th>
@@ -542,12 +542,12 @@ export default function EventDetailPage() {
                     <CheckRow ok={check.menuOk} label="판매 메뉴" detail={check.menuOk ? `${menuCount}개` : '1개 이상 필요'} href="/seller" />
                   </ul>
                   {(!check.storeOk || !check.docsOk) && (
-                    <div className="text-[11px] text-text-tertiary mt-2 leading-relaxed">
+                    <div className="text-[12px] text-text-tertiary mt-2 leading-relaxed">
                       {!check.storeOk && <div>매장정보 미입력: {check.storeMissing.join(', ')}</div>}
                       {!check.docsOk && <div>서류 미검증: {check.docsMissing.join(', ')}</div>}
                     </div>
                   )}
-                  <div className="text-[11px] text-text-tertiary mt-2">※ 서류는 관리자 검증 완료 후 인정됩니다. 영업배상책임보험은 선택 항목입니다.</div>
+                  <div className="text-[12px] text-text-tertiary mt-2">※ 서류는 관리자 검증 완료 후 인정됩니다. 영업배상책임보험은 선택 항목입니다.</div>
                 </div>
               )}
 
@@ -623,9 +623,9 @@ function CheckRow({ ok, label, detail, href }: { ok: boolean; label: string; det
         <span className={ok ? 'text-ink font-semibold' : 'text-text-secondary'}>{label}</span>
       </span>
       {ok ? (
-        <span className="text-[11px] font-semibold text-success">{detail}</span>
+        <span className="text-[12px] font-semibold text-success">{detail}</span>
       ) : (
-        <Link href={href} className="text-[11px] font-bold text-info hover:underline">{detail} →</Link>
+        <Link href={href} className="text-[12px] font-bold text-info hover:underline">{detail} →</Link>
       )}
     </li>
   );
@@ -687,12 +687,12 @@ function ApplyModal({
             <span className="text-text-tertiary">참가비 소계{selSlot ? ` · ${selSlot.type}` : ''}</span>
             <span className="text-right">
               <span className="font-semibold text-ink block" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{total.toLocaleString()}</span>
-              {effFee > 0 && <span className="text-[11px] text-text-tertiary">일 ₩{effFee.toLocaleString()} × {days}일</span>}
+              {effFee > 0 && <span className="text-[12px] text-text-tertiary">일 ₩{effFee.toLocaleString()} × {days}일</span>}
             </span>
           </div>
           <div className="flex justify-between text-[14px]"><span className="text-text-tertiary">수수료</span><span className="font-semibold text-ink">{event.fee_rate > 0 ? `${event.fee_rate}%` : '없음'}</span></div>
           <div className="pt-3 border-t border-line-faint flex justify-between items-baseline">
-            <span className="text-[14px] font-bold text-ink">예상 참가비 <span className="text-[11px] font-normal text-text-tertiary">· {vatNote(event.vat_included)}</span></span>
+            <span className="text-[14px] font-bold text-ink">예상 참가비 <span className="text-[12px] font-normal text-text-tertiary">· {vatNote(event.vat_included)}</span></span>
             <span className="text-[20px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{total.toLocaleString()}</span>
           </div>
         </div>
@@ -712,7 +712,7 @@ function ApplyModal({
               <div className="text-[12px] text-text-secondary mt-2 p-2.5 rounded-input" style={{ background: 'var(--bg-surface-sunken,#FDFBF6)' }}>
                 {typeof selSlot.fee === 'number' && <span>참가비 {selSlot.fee > 0 ? `${selSlot.fee.toLocaleString()}원/일` : '무료'}</span>}
                 {selFac && <span>{typeof selSlot.fee === 'number' ? ' · ' : ''}시설 {selFac}</span>}
-                {selSlot.note && <div className="text-[11px] text-text-tertiary mt-0.5">{selSlot.note}</div>}
+                {selSlot.note && <div className="text-[12px] text-text-tertiary mt-0.5">{selSlot.note}</div>}
               </div>
             )}
           </div>
@@ -721,15 +721,15 @@ function ApplyModal({
         {extraDocs.length > 0 && (
           <div className="mb-4">
             <div className="text-[13px] font-bold text-ink mb-1">이 행사 추가 서류 <span className="text-danger">*</span></div>
-            <div className="text-[11px] text-text-tertiary mb-2">주최가 요청한 추가 서류를 첨부해 주세요.</div>
+            <div className="text-[12px] text-text-tertiary mb-2">주최가 요청한 추가 서류를 첨부해 주세요.</div>
             <div className="space-y-2">
               {extraDocs.map((d, i) => (
                 <div key={i} className="flex items-center gap-2 p-2.5 rounded-input" style={{ background: 'var(--bg-surface-sunken,#FDFBF6)' }}>
                   <div className="flex-1 min-w-0">
                     <div className="text-[12.5px] font-bold text-ink truncate">{d.label}</div>
-                    {extraFiles[i] && <div className="text-[11px] text-success truncate">첨부: {extraFiles[i].name}</div>}
+                    {extraFiles[i] && <div className="text-[12px] text-success truncate">첨부: {extraFiles[i].name}</div>}
                   </div>
-                  <label className="btn-secondary text-[11px] py-1.5 px-2.5 cursor-pointer shrink-0">
+                  <label className="btn-secondary text-[12px] py-1.5 px-2.5 cursor-pointer shrink-0">
                     {extraFiles[i] ? '변경' : '첨부'}
                     <input type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) setExtraFiles((p) => ({ ...p, [i]: f })); }} />
                   </label>
