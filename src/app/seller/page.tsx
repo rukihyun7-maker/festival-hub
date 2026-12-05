@@ -237,7 +237,7 @@ function SummaryCard({ label, value, note }: { label: string; value: string; not
     <div className="card">
       <div className="t-sub mb-2">{label}</div>
       <div className="text-[22px] font-extrabold text-ink tracking-[-0.02em] mb-1" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      <div className="text-[11px] text-text-tertiary truncate">{note}</div>
+      <div className="text-[12px] text-text-tertiary truncate">{note}</div>
     </div>
   );
 }
@@ -352,7 +352,7 @@ function HistoryTab({
                   {r.kind === 'sale' && (
                     <>
                       <div className="text-[18px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{r.revenue.toLocaleString()}</div>
-                      <div className="text-[11px] text-text-tertiary mt-0.5">{r.orders.toLocaleString()}건 판매</div>
+                      <div className="text-[12px] text-text-tertiary mt-0.5">{r.orders.toLocaleString()}건 판매</div>
                     </>
                   )}
                   {r.kind === 'app' && r.status === 'approved' && (
@@ -364,12 +364,12 @@ function HistoryTab({
                   {r.kind === 'history' && (
                     <>
                       <div className="text-[16px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>{r.revenue != null ? `₩${r.revenue.toLocaleString()}` : '-'}</div>
-                      <div className="text-[11px] text-text-tertiary mt-0.5">{r.orders != null ? `${r.orders.toLocaleString()}건` : '건수 미기재'}</div>
+                      <div className="text-[12px] text-text-tertiary mt-0.5">{r.orders != null ? `${r.orders.toLocaleString()}건` : '건수 미기재'}</div>
                     </>
                   )}
                 </div>
                 {r.kind === 'history' && (
-                  <button onClick={() => onDeleteHistory(r.historyId)} className="text-[11px] text-text-tertiary hover:text-danger shrink-0 self-start">삭제</button>
+                  <button onClick={() => onDeleteHistory(r.historyId)} className="text-[12px] text-text-tertiary hover:text-danger shrink-0 self-start">삭제</button>
                 )}
               </div>
 
@@ -552,10 +552,10 @@ function SalesTab({ loading, sales }: { loading: boolean; sales: SaleWithEvent[]
           return (
             <div key={m}>
               <div className="flex justify-between items-baseline mb-1.5">
-                <span className="text-[13px] font-semibold text-ink">{label} <span className="text-[11px] font-normal text-text-tertiary">· {v.count}회</span></span>
+                <span className="text-[13px] font-semibold text-ink">{label} <span className="text-[12px] font-normal text-text-tertiary">· {v.count}회</span></span>
                 <span className="text-[13px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>
                   ₩{v.revenue.toLocaleString()}
-                  {v.cost > 0 && <span className={`ml-2 text-[11px] font-bold ${profit >= 0 ? 'text-success' : 'text-danger'}`}>순익 ₩{profit.toLocaleString()}</span>}
+                  {v.cost > 0 && <span className={`ml-2 text-[12px] font-bold ${profit >= 0 ? 'text-success' : 'text-danger'}`}>순익 ₩{profit.toLocaleString()}</span>}
                 </span>
               </div>
               <div className="h-2 bg-muted rounded-pill overflow-hidden">
@@ -763,10 +763,10 @@ function MenuCard({
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-[11px] font-bold py-1.5 px-2 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">{uploading ? '…' : '사진'}</button>
-            <button onClick={toggleSig} disabled={busy} className={`text-[11px] font-bold py-1.5 px-2 rounded-[7px] ${m.signature ? 'bg-ink text-page/95' : 'bg-surface-sunken text-ink-soft hover:bg-muted'}`}>{m.signature ? '대표해제' : '대표'}</button>
-            <button onClick={() => setEditing((v) => !v)} className="text-[11px] font-bold py-1.5 px-2 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">{editing ? '닫기' : '수정'}</button>
-            <button onClick={() => onDelete(m.id)} className="text-[11px] font-bold py-1.5 px-2 rounded-[7px] text-text-tertiary hover:text-danger">삭제</button>
+            <button onClick={() => fileRef.current?.click()} disabled={uploading} className="text-[12px] font-bold py-1.5 px-2 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">{uploading ? '…' : '사진'}</button>
+            <button onClick={toggleSig} disabled={busy} className={`text-[12px] font-bold py-1.5 px-2 rounded-[7px] ${m.signature ? 'bg-ink text-page/95' : 'bg-surface-sunken text-ink-soft hover:bg-muted'}`}>{m.signature ? '대표해제' : '대표'}</button>
+            <button onClick={() => setEditing((v) => !v)} className="text-[12px] font-bold py-1.5 px-2 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">{editing ? '닫기' : '수정'}</button>
+            <button onClick={() => onDelete(m.id)} className="text-[12px] font-bold py-1.5 px-2 rounded-[7px] text-text-tertiary hover:text-danger">삭제</button>
           </div>
           <input ref={fileRef} type="file" accept="image/*" onChange={pickImage} className="hidden" />
         </div>
@@ -804,7 +804,7 @@ function MenuCard({
         <button
           onClick={() => fileRef.current?.click()}
           disabled={uploading}
-          className="absolute bottom-2 right-2 text-[11px] font-bold px-2 py-1 rounded-[7px] bg-ink text-page/95"
+          className="absolute bottom-2 right-2 text-[12px] font-bold px-2 py-1 rounded-[7px] bg-ink text-page/95"
         >
           {uploading ? '올리는 중…' : m.image_url ? '사진 변경' : '사진 추가'}
         </button>
@@ -830,14 +830,14 @@ function MenuCard({
           {m.description && <div className="text-[12px] text-text-secondary line-clamp-2 mb-1.5">{m.description}</div>}
           <div className="flex items-center justify-between">
             <span className="text-[14px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{m.price.toLocaleString()}</span>
-            {m.cost > 0 && <span className="text-[11px] font-semibold text-text-tertiary">원가 ₩{m.cost.toLocaleString()} · 마진 {margin}%</span>}
+            {m.cost > 0 && <span className="text-[12px] font-semibold text-text-tertiary">원가 ₩{m.cost.toLocaleString()} · 마진 {margin}%</span>}
           </div>
           <div className="flex gap-1.5 mt-3">
-            <button onClick={toggleSig} disabled={busy} className={`flex-1 text-[11px] font-bold py-1.5 rounded-[7px] transition-colors ${m.signature ? 'bg-ink text-page/95' : 'bg-surface-sunken text-ink-soft hover:bg-muted'}`}>
+            <button onClick={toggleSig} disabled={busy} className={`flex-1 text-[12px] font-bold py-1.5 rounded-[7px] transition-colors ${m.signature ? 'bg-ink text-page/95' : 'bg-surface-sunken text-ink-soft hover:bg-muted'}`}>
               {m.signature ? '대표 해제' : '대표 지정'}
             </button>
-            <button onClick={() => setEditing(true)} className="flex-1 text-[11px] font-bold py-1.5 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">수정</button>
-            <button onClick={() => onDelete(m.id)} className="text-[11px] font-bold py-1.5 px-2 rounded-[7px] text-text-tertiary hover:text-danger">삭제</button>
+            <button onClick={() => setEditing(true)} className="flex-1 text-[12px] font-bold py-1.5 rounded-[7px] bg-surface-sunken text-ink-soft hover:bg-muted">수정</button>
+            <button onClick={() => onDelete(m.id)} className="text-[12px] font-bold py-1.5 px-2 rounded-[7px] text-text-tertiary hover:text-danger">삭제</button>
           </div>
         </>
       )}
@@ -987,7 +987,7 @@ function StoreTab({
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={b.photo_url} alt="현수막 위치" className="w-16 h-16 rounded-input object-cover border border-line-faint shrink-0" />
                 ) : (
-                  <div className="w-16 h-16 rounded-input bg-muted flex items-center justify-center text-[11px] text-text-tertiary text-center shrink-0">사진<br/>없음</div>
+                  <div className="w-16 h-16 rounded-input bg-muted flex items-center justify-center text-[12px] text-text-tertiary text-center shrink-0">사진<br/>없음</div>
                 )}
                 <div className="flex flex-col gap-1.5">
                   <label className={`btn-secondary text-[13px] cursor-pointer inline-flex ${photoUploadingIdx === i ? 'opacity-60 pointer-events-none' : ''}`}>
@@ -1052,7 +1052,7 @@ function StoreField({
           {required
             ? <span className="text-danger ml-0.5">*</span>
             : <span className="text-text-tertiary font-normal ml-1.5">· 선택</span>}
-          {missing && <span className="text-[11px] font-bold text-danger ml-2">미입력</span>}
+          {missing && <span className="text-[12px] font-bold text-danger ml-2">미입력</span>}
         </span>
         {always ? (
           <span className="badge">항상 공개</span>
@@ -1148,7 +1148,7 @@ function RatingsTab({ loading, ratings, summary }: { loading: boolean; ratings: 
             <div key={r.id} className="p-4 rounded-input" style={{ background: 'var(--bg-surface-sunken, #FDFBF6)' }}>
               <div className="flex items-center justify-between gap-3 mb-2">
                 <span className="text-[14px] font-bold text-ink">{r.reviewer_nick}</span>
-                <span className="text-[11px] text-text-tertiary">{r.created_at.slice(0, 10).replace(/-/g, '.')}</span>
+                <span className="text-[12px] text-text-tertiary">{r.created_at.slice(0, 10).replace(/-/g, '.')}</span>
               </div>
               {r.rehire && (
                 <span className="badge badge-success mb-2 inline-flex" style={{ fontSize: 11 }}>{REHIRE_LABEL[r.rehire]}</span>
@@ -1156,15 +1156,15 @@ function RatingsTab({ loading, ratings, summary }: { loading: boolean; ratings: 
               {r.praise_tags && r.praise_tags.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-2">
                   {r.praise_tags.map((t) => (
-                    <span key={t} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#EAF3EC', color: '#2E7D46' }}><Icon name="thumb" size={12} /> {t}</span>
+                    <span key={t} className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#EAF3EC', color: '#2E7D46' }}><Icon name="thumb" size={12} /> {t}</span>
                   ))}
                 </div>
               )}
               {r.improve_tags && r.improve_tags.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1.5 mb-2">
-                  <span className="text-[10.5px] font-bold text-text-tertiary"><Icon name="lock" size={12} /> 개선점(나만 보임)</span>
+                  <span className="text-[12px] font-bold text-text-tertiary"><Icon name="lock" size={12} /> 개선점(나만 보임)</span>
                   {r.improve_tags.map((t) => (
-                    <span key={t} className="text-[11px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#FBECE8', color: '#9B2C22' }}>{t}</span>
+                    <span key={t} className="text-[12px] font-semibold px-2 py-0.5 rounded-full" style={{ background: '#FBECE8', color: '#9B2C22' }}>{t}</span>
                   ))}
                 </div>
               )}
