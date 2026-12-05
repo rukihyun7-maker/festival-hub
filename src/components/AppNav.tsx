@@ -334,11 +334,11 @@ function BottomNav({ role, pathname, unread }: { role: Role; pathname: string; u
           <Link
             key={t.href}
             href={t.href}
-            className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 relative"
+            className="flex-1 flex flex-col items-center justify-center gap-0.5 py-2 min-h-[58px] relative"
             style={{ color: active ? 'var(--ink)' : 'var(--text-tertiary)' }}
           >
             <TabIcon name={t.icon} active={active} />
-            <span className="text-[11.5px] font-bold">{t.label}</span>
+            <span className="text-[12px] font-bold">{t.label}</span>
             {t.icon === 'inbox' && unread > 0 && (
               <span className="absolute top-1.5 right-[26%] w-1.5 h-1.5 rounded-full bg-danger" />
             )}

@@ -75,6 +75,7 @@ body {
     @apply inline-flex items-center justify-center gap-2
            bg-accent text-ink font-extrabold rounded-input
            px-5 py-3 shadow-cta transition-colors;
+    min-height: 50px; /* 모바일 터치 영역 확보(접근성) */
   }
   .btn-primary:hover { background: var(--accent-hover); }
   .btn-primary:disabled {
@@ -89,6 +90,7 @@ body {
     @apply inline-flex items-center justify-center gap-2
            bg-surface text-ink font-bold rounded-input
            px-5 py-3 border border-line-strong transition-colors;
+    min-height: 50px; /* 모바일 터치 영역 확보(접근성) */
   }
   .btn-secondary:hover { border-color: var(--ink); }
 
@@ -97,15 +99,17 @@ body {
     @apply inline-flex items-center justify-center gap-2
            bg-ink text-white font-bold rounded-input
            px-5 py-3 transition-colors;
+    min-height: 50px; /* 모바일 터치 영역 확보(접근성) */
   }
   .btn-dark:hover { background: var(--ink-soft); }
 
   /* Input */
   .input {
     @apply w-full bg-surface border border-line-strong rounded-input
-           px-3.5 py-3 text-[15px] text-ink
+           px-3.5 py-3 text-[16px] text-ink
            placeholder:text-text-tertiary
            transition-all;
+    min-height: 50px; /* 터치 영역 + iOS 포커스 시 확대(zoom) 방지(16px) */
     font-variant-numeric: tabular-nums;
   }
   .input:focus {
@@ -195,7 +199,7 @@ body {
     color: var(--ink);
   }
   .t-section {
-    font-size: 19px;
+    font-size: 20px;
     font-weight: 800;
     letter-spacing: -0.02em;
     color: var(--ink);
@@ -206,22 +210,25 @@ body {
     letter-spacing: -0.02em;
     color: var(--ink);
   }
+  /* 본문: 모바일 가독성 기준 16px(접근성) · 다양한 연령대 고려 */
   .t-body {
-    font-size: 15px;
-    line-height: 1.65;
+    font-size: 16px;
+    line-height: 1.6;
     color: var(--ink);
   }
+  /* 보조 글씨: 모바일에서 너무 작지 않게 상향(13.5→14.5) */
   .t-sub {
-    font-size: 13.5px;
+    font-size: 14.5px;
     font-weight: 600;
     color: var(--text-secondary);
   }
   .t-caption {
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--text-tertiary);
   }
+  /* 핵심 숫자: 한눈에 읽히도록 상향(24→27) */
   .t-num {
-    font-size: 24px;
+    font-size: 27px;
     font-weight: 800;
     letter-spacing: -0.03em;
     color: var(--ink);
@@ -242,7 +249,7 @@ body {
 
 /* 모바일 하단 탭바: 고정 바 높이만큼 본문 하단 여백 확보 */
 @media (max-width: 639px) {
-  body.has-bottomnav { padding-bottom: 68px; }
+  body.has-bottomnav { padding-bottom: 74px; }
 }
 .nav-fade {
   -webkit-mask-image: linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%);
