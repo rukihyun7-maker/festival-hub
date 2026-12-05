@@ -6,7 +6,10 @@ import AppNav from '@/components/AppNav';
 import Icon from '@/components/Icon';
 import AnnouncementBanner from '@/components/AnnouncementBanner';
 import {
-  fetchApplicationsForEvent,
+  fetchApplicationsForHost,
+  fetchApplicantSummaries,
+  fetchRatingSummaries,
+  updateApplicationStatus,
   fetchMyHostEvents,
   fetchMyProfile,
   flushPendingBusinessCard,
@@ -14,43 +17,86 @@ import {
   fetchEventFavoriteCounts,
   fetchEvents,
 } from '@/lib/supabase/queries';
-import { deadlineLabel, periodLabel, daysUntil, wonCompact, eventType } from '@/lib/types';
-import type { ApplicationWithRelations, EventRow, Profile } from '@/lib/types';
+import type { ApplicantSummary } from '@/lib/supabase/queries';
+import { periodLabel, daysUntil, eventType } from '@/lib/types';
+import type { ApplicationWithRelations, EventRow, Profile, RatingSummary } from '@/lib/types';
 
 /**
- * 주최사 대시보드 · Supabase 연동
- * 자기 행사 목록 → 선택 → 신청자 승인/거절 실행
+ * 주최 홈(데일리 · 흐름) · Supabase 연동
+ * 접수(＋새 행사) → 매칭 심사(적합도 신호로 판단·선택) → 내 행사 현황 → 후속 관리.
+ * 행사 1개 드롭다운이 아니라 내 행사 전체를 흐름으로 보여준다. 데이터는 한 번에(fetchApplicationsForHost).
  */
+
+type EvStatus = 'open' | 'live' | 'soon' | 'ended';
+
+function todayString(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function eventStatus(e: EventRow, today: string): EvStatus {
+  if (e.status === 'canceled') return 'ended';
+  const ended = e.end_date ? e.end_date < today : false;
+  if (ended) return 'ended';
+  const started = e.start_date ? e.start_date <= today : false;
+  if (started) return 'live';
+  const dl = daysUntil(e.deadline);
+  if (e.deadline && dl !== null && dl >= 0 && dl <= 3) return 'soon';
+  return 'open';
+}
+
+function firstToken(s?: string | null): string {
+  return (s ?? '').trim().split(/\s+/)[0] || '';
+}
+function regionMatch(a?: string | null, b?: string | null): boolean {
+  const ta = firstToken(a), tb = firstToken(b);
+  if (!ta || !tb) return false;
+  return ta === tb || ta.slice(0, 2) === tb.slice(0, 2);
+}
 
 export default function HostDashboardPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [events, setEvents] = useState<EventRow[]>([]);
-  const [selectedEventId, setSelectedEventId] = useState<string>('');
-  const [applications, setApplications] = useState<ApplicationWithRelations[]>([]);
+  const [hostApps, setHostApps] = useState<ApplicationWithRelations[]>([]);
+  const [summaries, setSummaries] = useState<Record<string, ApplicantSummary>>({});
+  const [ratings, setRatings] = useState<Record<string, RatingSummary>>({});
   const [favCounts, setFavCounts] = useState<Record<string, number>>({});
   const [allEvents, setAllEvents] = useState<EventRow[]>([]);
+  const [acting, setActing] = useState<string | null>(null); // 승인 처리 중 application id
   const [loading, setLoading] = useState(true);
-  const [loadingApps, setLoadingApps] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const today = useMemo(() => todayString(), []);
 
   useEffect(() => {
     (async () => {
       try {
         const p = await fetchMyProfile();
         setProfile(p);
-        if (p) {
-          // 가입 시 임시 보관한 명함을 첫 로그인에 업로드 (이메일 인증 ON 대응)
-          if (p.role === 'host' && !p.business_card_url) {
-            const url = await flushPendingBusinessCard(p.id).catch(() => null);
-            if (url) setProfile({ ...p, business_card_url: url });
-          }
-          const list = await fetchMyHostEvents(p.id);
-          setEvents(list);
-          if (list.length > 0) setSelectedEventId(list[0].id);
-          // v46: 내 행사들 찜 수 일괄 조회 (실패 무시)
-          try { setFavCounts(await fetchEventFavoriteCounts(list.map((e) => e.id))); } catch { /* 무시 */ }
-          // v46: 전국 행사 현황 (대시보드 활성화 지표 · 실패 무시)
-          try { setAllEvents(await fetchEvents({})); } catch { /* 무시 */ }
+        if (!p || p.role !== 'host') { setLoading(false); return; }
+        // 가입 시 임시 보관한 명함을 첫 로그인에 업로드 (이메일 인증 ON 대응)
+        if (!p.business_card_url) {
+          const url = await flushPendingBusinessCard(p.id).catch(() => null);
+          if (url) setProfile({ ...p, business_card_url: url });
+        }
+        const [list, apps] = await Promise.all([
+          fetchMyHostEvents(p.id),
+          fetchApplicationsForHost(p.id).catch(() => [] as ApplicationWithRelations[]),
+        ]);
+        setEvents(list);
+        setHostApps(apps);
+        // 보조 지표(실패 무시)
+        fetchEventFavoriteCounts(list.map((e) => e.id)).then(setFavCounts).catch(() => {});
+        fetchEvents({}).then(setAllEvents).catch(() => {});
+        // 매칭 심사용 적합도 신호 — 심사 대기 신청자 전체를 배치로
+        const pendingIds = [...new Set(apps.filter((a) => a.status === 'pending').map((a) => a.seller_id).filter(Boolean))];
+        if (pendingIds.length > 0) {
+          const [summ, rat] = await Promise.all([
+            fetchApplicantSummaries(pendingIds).catch(() => ({})),
+            fetchRatingSummaries(pendingIds).catch(() => ({})),
+          ]);
+          setSummaries(summ);
+          setRatings(rat);
         }
       } catch (e) {
         setError((e as Error).message);
@@ -60,64 +106,105 @@ export default function HostDashboardPage() {
     })();
   }, []);
 
-  useEffect(() => {
-    if (!selectedEventId) {
-      setApplications([]);
-      return;
+  // 행사별 집계
+  const byEvent = useMemo(() => {
+    const m = new Map<string, { pending: number; approved: number; total: number }>();
+    for (const a of hostApps) {
+      const k = a.event_id;
+      const cur = m.get(k) ?? { pending: 0, approved: 0, total: 0 };
+      cur.total++;
+      if (a.status === 'pending') cur.pending++;
+      else if (a.status === 'approved') cur.approved++;
+      m.set(k, cur);
     }
-    let cancelled = false;
-    (async () => {
-      setLoadingApps(true);
-      try {
-        const apps = await fetchApplicationsForEvent(selectedEventId);
-        if (!cancelled) setApplications(apps);
-      } catch (e) {
-        if (!cancelled) setError((e as Error).message);
-      } finally {
-        if (!cancelled) setLoadingApps(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [selectedEventId]);
+    return m;
+  }, [hostApps]);
 
-  const selectedEvent = useMemo(
-    () => events.find((e) => e.id === selectedEventId) ?? null,
-    [events, selectedEventId]
+  // 이 주최와의 재참여(승인 이력) 횟수 · seller_id → count
+  const reHireBySeller = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const a of hostApps) {
+      if (a.status === 'approved' && a.seller_id) m.set(a.seller_id, (m.get(a.seller_id) ?? 0) + 1);
+    }
+    return m;
+  }, [hostApps]);
+
+  const totalPending = useMemo(() => hostApps.filter((a) => a.status === 'pending').length, [hostApps]);
+  const soonCount = useMemo(() => events.filter((e) => eventStatus(e, today) === 'soon').length, [events, today]);
+
+  // 매칭 심사 포커스: 심사 대기가 있는 행사 중 마감 임박 우선
+  const focusEvent = useMemo(() => {
+    const cands = events
+      .filter((e) => (byEvent.get(e.id)?.pending ?? 0) > 0)
+      .sort((a, b) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999'));
+    return cands[0] ?? null;
+  }, [events, byEvent]);
+
+  const focusPending = useMemo(
+    () => (focusEvent ? hostApps.filter((a) => a.event_id === focusEvent.id && a.status === 'pending') : []),
+    [focusEvent, hostApps]
   );
 
-  const pendingCount = applications.filter((a) => a.status === 'pending').length;
-  const approvedCount = applications.filter((a) => a.status === 'approved').length;
-  const rejectedCount = applications.filter((a) => a.status === 'rejected').length;
+  // 후속 관리 대상: 확정(승인) 있는 행사 중 진행중 우선, 없으면 가장 가까운
+  const followEvent = useMemo(() => {
+    const withApproved = events
+      .map((e) => ({ e, ap: byEvent.get(e.id)?.approved ?? 0, st: eventStatus(e, today) }))
+      .filter((x) => x.ap > 0);
+    if (withApproved.length === 0) return null;
+    const live = withApproved.find((x) => x.st === 'live');
+    return (live ?? withApproved.sort((a, b) => (a.e.start_date ?? '9999').localeCompare(b.e.start_date ?? '9999'))[0]).e;
+  }, [events, byEvent, today]);
 
-  const days = selectedEvent
-    ? Math.max(1, Math.ceil((new Date(selectedEvent.end_date).getTime() - new Date(selectedEvent.start_date).getTime()) / 86400000) + 1)
-    : 0;
-  const dday = selectedEvent ? daysUntil(selectedEvent.start_date) : null;
-  const expectedRevenue = selectedEvent ? selectedEvent.fee * days * approvedCount : 0;
-  const platformFee = Math.round(expectedRevenue * 0.05);
+  // 내 행사 정렬: 할 일 많은 순(심사 대기 → 임박 → 모집중 → 진행중 → 종료)
+  const sortedEvents = useMemo(() => {
+    const rank = (e: EventRow) => {
+      const pend = byEvent.get(e.id)?.pending ?? 0;
+      const st = eventStatus(e, today);
+      if (pend > 0) return 0;
+      if (st === 'soon') return 1;
+      if (st === 'open') return 2;
+      if (st === 'live') return 3;
+      return 4;
+    };
+    return [...events].sort((a, b) => rank(a) - rank(b) || (a.start_date ?? '').localeCompare(b.start_date ?? ''));
+  }, [events, byEvent, today]);
 
-  // v46: 전국 플랫폼 현황 (대시보드 활성화 지표) + 다가오는 전국 행사
-  const todayStr = useMemo(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }, []);
+  async function handlePick(a: ApplicationWithRelations) {
+    if (!profile) return;
+    const name = a.seller?.business_name || a.seller?.name || '이 파트너';
+    if (!window.confirm(`${name}을(를) 이 행사 파트너로 선택(승인)할까요?\n승인하면 입점 확인증이 발급됩니다.`)) return;
+    setActing(a.id);
+    try {
+      await updateApplicationStatus(a.id, 'approved', profile.id);
+      setHostApps((prev) => prev.map((x) => (x.id === a.id ? { ...x, status: 'approved' } : x)));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setActing(null);
+    }
+  }
+
+  // v46: 전국 플랫폼 현황 + 다가오는 전국 행사
   const platformStats = useMemo(() => {
-    const ym = todayStr.slice(0, 7);
+    const ym = today.slice(0, 7);
     let total = 0, recruiting = 0, thisMonth = 0, festival = 0;
     for (const e of allEvents) {
       if (e.status === 'canceled') continue;
       total++;
       const t = e.kind ?? eventType(e);
-      const notEnded = !e.end_date || e.end_date >= todayStr;
-      if (t === 'apply' && e.status === 'open' && notEnded && (!e.deadline || e.deadline >= todayStr)) recruiting++;
+      const notEnded = !e.end_date || e.end_date >= today;
+      if (t === 'apply' && e.status === 'open' && notEnded && (!e.deadline || e.deadline >= today)) recruiting++;
       if ((e.start_date || '').slice(0, 7) <= ym && (e.end_date || e.start_date || '').slice(0, 7) >= ym) thisMonth++;
       if (e.category === '축제') festival++;
     }
     return { total, recruiting, thisMonth, festival };
-  }, [allEvents, todayStr]);
+  }, [allEvents, today]);
   const upcomingEvents = useMemo(() =>
     allEvents
-      .filter((e) => e.status !== 'canceled' && (e.start_date || '') >= todayStr)
+      .filter((e) => e.status !== 'canceled' && (e.start_date || '') >= today)
       .sort((a, b) => (a.start_date ?? '9999').localeCompare(b.start_date ?? '9999'))
       .slice(0, 6),
-    [allEvents, todayStr]);
+    [allEvents, today]);
 
   if (loading) {
     return (
@@ -149,22 +236,7 @@ export default function HostDashboardPage() {
     );
   }
 
-  if (events.length === 0) {
-    return (
-      <main className="min-h-screen bg-page">
-        <AppNav role="host" />
-        <div className="container-app py-12 space-y-4">
-          <HostStatusBanner status={profile.status} />
-          <BusinessCardPrompt profile={profile} onDone={(url) => setProfile({ ...profile, business_card_url: url })} />
-          <div className="card text-center py-16">
-            <div className="text-[16px] font-bold text-ink mb-2">등록된 행사가 없습니다</div>
-            <div className="t-sub mb-6">{profile.status === '정상' ? '첫 행사를 등록해서 파트너 신청을 받아보세요' : '가입 승인 후 행사를 등록할 수 있습니다'}</div>
-            {profile.status === '정상' && <Link href="/host/create-event" className="btn-primary">+ 새 행사 등록</Link>}
-          </div>
-        </div>
-      </main>
-    );
-  }
+  const canCreate = profile.status === '정상' || profile.status == null;
 
   return (
     <main className="min-h-screen bg-page">
@@ -174,213 +246,140 @@ export default function HostDashboardPage() {
         {/* 공지 배너 (관리자 발행 · 대상별) */}
         <AnnouncementBanner />
 
-        {/* 인사 */}
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="text-[24px] font-extrabold text-ink tracking-[-0.02em]">
-            안녕하세요, {profile.business_name ?? profile.name}님
-          </h1>
-          {profile.status === '정상' && <Link href="/host/create-event" className="btn-primary hidden sm:inline-flex">+ 새 행사</Link>}
-        </div>
+        {/* ① 인사 + 접수(새 행사) · 크림 히어로 */}
+        <section className="animate-fh-up">
+          <div className="rounded-card p-5 md:p-6 border" style={{ background: 'var(--cream, #FFF7DE)', borderColor: 'var(--line, #E7E2D6)' }}>
+            <h1 className="text-[22px] md:text-[24px] font-extrabold text-ink tracking-[-0.02em] mb-1">
+              안녕하세요, {profile.business_name ?? profile.name}님
+            </h1>
+            <div className="text-[13px] text-text-secondary mb-3">
+              {today.replace(/-/g, '.')} · 내 행사 {events.length}개 운영 중
+            </div>
+            {canCreate && <Link href="/host/create-event" className="btn-primary w-full">＋ 새 행사 등록</Link>}
+          </div>
 
-        {/* 가입 심사/반려 상태 안내 */}
-        <HostStatusBanner status={profile.status} />
+          {/* ② 조용한 상태 줄 */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <span className="status-chip"><span className="w-1.5 h-1.5 rounded-full bg-info" />내 행사 {events.length}</span>
+            <span className="status-chip"><span className={`w-1.5 h-1.5 rounded-full ${totalPending > 0 ? 'bg-warning' : 'bg-success'}`} />심사 대기 {totalPending}</span>
+            {soonCount > 0 && <span className="status-chip"><span className="w-1.5 h-1.5 rounded-full bg-danger" />마감 임박 {soonCount}</span>}
+            <Link href="/host/applicants" className="text-[12.5px] font-semibold text-accent-warm hover:text-accent-deep ml-auto">신청자 관리 →</Link>
+          </div>
+        </section>
 
-        {/* 명함 미등록 시 재업로드 (이메일 인증 링크를 다른 기기서 열어 자동저장 실패한 경우 대비) */}
-        <div className="mb-3">
+        {/* 가입 심사/반려 상태 · 명함 */}
+        <div className="mt-4 space-y-3">
+          <HostStatusBanner status={profile.status} />
           <BusinessCardPrompt profile={profile} onDone={(url) => setProfile({ ...profile, business_card_url: url })} />
         </div>
 
-        {/* v46: 전국 플랫폼 현황 — 혼자가 아니라 활발히 운영되는 플랫폼임을 체감 */}
-        {platformStats.total > 0 && (
-          <div className="card mb-4 py-3.5">
-            <div className="flex items-center justify-between mb-2.5">
-              <div className="text-[12px] font-bold text-ink">전국 플랫폼 현황</div>
-              <Link href="/calendar" className="text-[12px] font-bold text-info hover:underline shrink-0">전체 행사 달력 →</Link>
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <PlatformTile label="등록 행사" value={platformStats.total.toLocaleString()} accent />
-              <PlatformTile label="모집 중" value={platformStats.recruiting.toLocaleString()} />
-              <PlatformTile label="이번 달 진행" value={platformStats.thisMonth.toLocaleString()} />
-              <PlatformTile label="축제" value={platformStats.festival.toLocaleString()} />
-            </div>
-          </div>
-        )}
-
-        {/* 행사 선택 */}
-        <select value={selectedEventId} onChange={(e) => setSelectedEventId(e.target.value)} className="input mb-3">
-          {events.map((e) => (
-            <option key={e.id} value={e.id}>
-              {e.name} · {periodLabel(e.start_date, e.end_date)} · {deadlineLabel(e.deadline)}
-            </option>
-          ))}
-        </select>
-
         {error && (
-          <div className="card mb-6" style={{ borderColor: '#E0DACB' }}>
+          <div className="card mt-4" style={{ borderColor: '#E0DACB' }}>
             <div className="text-[13px] font-bold text-warning mb-1">정보를 불러오지 못했어요</div>
             <div className="text-[12px] text-text-secondary">{error}</div>
           </div>
         )}
 
-        {/* 다음 할 일 — 이 행사에 심사 대기가 있으면 가장 눈에 띄게 안내 */}
-        {pendingCount > 0 && (
-          <Link
-            href="/host/applicants"
-            className="card card-hover block mb-3"
-            style={{ background: 'var(--warning-bg)', borderColor: '#E8D27A' }}
-          >
-            <div className="mb-2.5">
-              <span
-                className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold px-2.5 py-1 rounded-full"
-                style={{ background: '#FBE8A5', color: 'var(--warning)' }}
-              >
-                <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#7A5B00' }} />
-                다음 할 일 · 심사 대기
-              </span>
-            </div>
-            <div className="text-[18px] font-extrabold text-ink leading-snug mb-1.5">
-              이 행사 신청 {pendingCount}건이 심사를 기다려요
-            </div>
-            <div className="t-sub mb-4" style={{ color: 'var(--text-secondary)' }}>
-              승인하면 파트너에게 현장 입점 확인증이 발급됩니다.
-            </div>
-            <span className="btn-primary w-full">신청자 관리하기 →</span>
-          </Link>
-        )}
-
-        {/* 선택 행사 상태 카드 */}
-        <div className="card mb-8">
-          <div className="flex items-start justify-between gap-3 mb-4">
-            <div className="min-w-0">
-              <div className="text-[16px] font-extrabold text-ink truncate">{selectedEvent?.name ?? '행사를 선택하세요'}</div>
-              {selectedEvent && (
-                <>
-                  <div className="text-[12px] text-text-secondary mt-0.5">
-                    {periodLabel(selectedEvent.start_date, selectedEvent.end_date)} · {days}일간 · {dday !== null && dday > 0 ? `D-${dday}` : dday === 0 ? '오늘' : '종료'}
-                  </div>
-                  <div className="flex items-center gap-3 mt-1 text-[12px] text-text-tertiary" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    <span><Icon name="eye" size={13} /> 조회 <b className="text-ink-soft">{(selectedEvent.view_count ?? 0).toLocaleString()}</b></span>
-                    <span>★ 관심 <b className="text-ink-soft">{favCounts[selectedEvent.id] ?? 0}</b></span>
-                  </div>
-                </>
-              )}
-            </div>
-            {selectedEvent && (
-              <Link href={`/host/events/${selectedEvent.id}/edit`} className="text-[12px] font-bold text-text-tertiary hover:text-ink shrink-0">수정</Link>
-            )}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <HostMetric label="신청 파트너" value={`${applications.length}${selectedEvent?.capacity ? `/${selectedEvent.capacity}` : ''}`} sub={`${approvedCount}자리 확정`} />
-            <HostMetric label="승인 대기" value={String(pendingCount)} sub={pendingCount > 0 ? '검토 필요' : '없음'} warn={pendingCount > 0} />
-            <HostMetric label="예상 수익" value={wonCompact(expectedRevenue)} sub={`확정 ${approvedCount}자리`} />
-            <HostMetric label="D-day" value={dday !== null && dday > 0 ? `${dday}일` : dday === 0 ? '오늘' : '종료'} sub={dday !== null && dday <= 7 && dday >= 0 ? '임박' : ''} warn={dday !== null && dday <= 7 && dday >= 0} />
-          </div>
-        </div>
-
-        {/* 신청 파트너 요약 → 심사는 신청자 관리에서 */}
-        <div className="mb-8">
-          <div className="flex items-end justify-between mb-4">
-            <div>
-              <div className="t-section">신청 파트너</div>
-              <div className="t-sub mt-1">이 행사 신청 {applications.length}건 · 심사는 신청자 관리에서</div>
-            </div>
-            <Link href="/host/applicants" className="btn-primary text-[13px] shrink-0">신청자 관리 →</Link>
-          </div>
-
-          {/* 상태별 수 */}
-          <div className="grid grid-cols-3 gap-2 mb-3">
-            <StatTile label="승인 대기" n={pendingCount} tone="warning" />
-            <StatTile label="승인" n={approvedCount} tone="success" />
-            <StatTile label="거절" n={rejectedCount} tone="danger" />
-          </div>
-
-          {/* 읽기 전용 목록 (심사·정보열람은 신청자 관리 페이지) */}
-          <div className="card p-0 overflow-hidden">
-            {loadingApps ? (
-              <div className="p-8">
-                <div className="animate-pulse space-y-3">
-                  <div className="h-4 bg-muted rounded w-1/2" />
-                  <div className="h-4 bg-muted rounded w-3/4" />
-                </div>
+        {/* ③ 매칭 심사 — 신청자가 내 행사와 맞는지 판단·선택 */}
+        {focusEvent && focusPending.length > 0 && (
+          <section className="mt-6">
+            <div className="card" style={{ background: 'var(--warning-bg)', borderColor: '#E8D27A' }}>
+              <div className="mb-2.5">
+                <span className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold px-2.5 py-1 rounded-full" style={{ background: '#FBE8A5', color: 'var(--warning)' }}>
+                  <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#7A5B00' }} />
+                  지금 할 일 · 매칭 심사
+                </span>
               </div>
-            ) : applications.length === 0 ? (
-              <div className="p-12 text-center">
-                <div className="text-[14px] font-semibold text-ink mb-1">아직 신청이 없습니다</div>
-                <div className="t-sub">공고를 공유하거나 신청 마감일을 미뤄보세요</div>
+              <div className="text-[16px] font-extrabold text-ink leading-snug mb-3">
+                <span className="text-accent-deep">{focusEvent.name}</span> · 신청 {focusPending.length}명이 내 행사와 맞는지 판단하세요
               </div>
-            ) : (
-              applications.map((a, i) => {
-                const seller = a.seller;
-                const name = seller?.business_name || seller?.name || '(익명 파트너)';
-                return (
-                  <Link
+
+              <div className="space-y-2">
+                {focusPending.slice(0, 3).map((a) => (
+                  <ApplicantMatchRow
                     key={a.id}
-                    href="/host/applicants"
-                    className={`flex items-center justify-between gap-3 p-4 ${i !== applications.length - 1 ? 'border-b border-line-faint' : ''} hover:bg-surface-sunken transition-colors`}
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[14px] font-bold text-ink truncate">{name}</span>
-                        {a.status === 'approved' && <span className="badge badge-success">승인</span>}
-                        {a.status === 'rejected' && <span className="badge badge-danger">거절</span>}
-                        {a.status === 'pending' && <span className="badge badge-warning">대기</span>}
-                      </div>
-                      <div className="text-[11px] text-text-tertiary mt-0.5 truncate">
-                        {seller?.category ?? '업종 미기재'}{seller?.region ? ` · ${seller.region}` : ''} · 신청 {new Date(a.applied_at).toLocaleDateString('ko-KR')}
-                      </div>
-                    </div>
-                    <span className="text-[12px] font-bold text-info shrink-0">신청자 관리에서 보기 →</span>
-                  </Link>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* 입점 확인증 · 정산 요약 */}
-        {selectedEvent && (
-          <div className="grid gap-6" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))' }}>
-            <div className="card">
-              <div className="t-section">입점 확인증 <span className="text-[12px] font-semibold text-text-tertiary">(현장용)</span></div>
-              <div className="t-sub mt-1 mb-4">승인 파트너에게 발급하는 <b>현장 체크인용 확인증</b>입니다. 현장에서 스캔해 입점 자격만 확인하며, <b>결제·정산과 무관</b>합니다.</div>
-              <div className="grid gap-2 text-[13px] mb-4">
-                <div className="flex justify-between p-3 rounded-input bg-surface-sunken">
-                  <span className="text-text-secondary">발급 완료 (승인)</span>
-                  <span className="font-extrabold text-ink">{approvedCount}건</span>
-                </div>
-                <div className="flex justify-between p-3 rounded-input bg-warning-bg">
-                  <span className="text-warning font-semibold">심사 대기</span>
-                  <span className="font-extrabold text-warning">{pendingCount}건</span>
-                </div>
+                    app={a}
+                    event={focusEvent}
+                    summary={a.seller_id ? summaries[a.seller_id] : undefined}
+                    rating={a.seller_id ? ratings[a.seller_id] : undefined}
+                    reHire={a.seller_id ? reHireBySeller.get(a.seller_id) ?? 0 : 0}
+                    acting={acting === a.id}
+                    onPick={() => handlePick(a)}
+                  />
+                ))}
               </div>
-              <ApprovedQrList applications={applications.filter((a) => a.status === 'approved')} />
-            </div>
 
-            <div className="card">
-              <div className="t-section mb-4">정산 요약 (예상)</div>
-              <div className="space-y-3 text-[13px]">
-                <div className="flex justify-between"><span className="text-text-secondary">참가비 합계</span><span className="font-semibold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{expectedRevenue.toLocaleString()}</span></div>
-                <div className="flex justify-between"><span className="text-text-secondary">플랫폼 수수료 (5%)</span><span className="font-semibold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>-₩{platformFee.toLocaleString()}</span></div>
-                <div className="border-t border-line-faint pt-3 flex justify-between items-baseline">
-                  <span className="font-bold text-ink">정산 예정액</span>
-                  <span className="text-[20px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{(expectedRevenue - platformFee).toLocaleString()}</span>
-                </div>
-                {selectedEvent.settlement_method && (
-                  <div className="flex justify-between text-[12px]"><span className="text-text-tertiary">정산 방식</span><span className="font-semibold text-ink">{selectedEvent.settlement_method}</span></div>
-                )}
-                <div className="mt-1 text-[11px] text-text-tertiary">{selectedEvent.settlement_cycle || '행사 종료 후 3영업일'} 예정{selectedEvent.vat_included ? ' · 참가비 부가세 포함' : ' · 참가비 부가세 별도'}</div>
-              </div>
+              <Link href="/host/applicants" className="btn-primary w-full mt-3">
+                신청자 {focusPending.length}명 매칭·선택 →
+              </Link>
             </div>
-          </div>
+          </section>
         )}
 
-        {/* v46: 다가오는 전국 행사 — 일정 잡기 참고 + 플랫폼 활성감 */}
+        {/* ④ 내 행사 현황 */}
+        <section className="mt-8">
+          <div className="flex items-end justify-between mb-1">
+            <h2 className="t-section">내 행사 현황</h2>
+            <Link href="/host/events" className="text-[13px] font-semibold text-accent-warm hover:text-accent-deep">전체 ›</Link>
+          </div>
+          <div className="t-sub mb-4">상태별로 지금 할 일이 바로 보여요</div>
+
+          {sortedEvents.length === 0 ? (
+            <div className="card text-center py-12">
+              <div className="text-[15px] font-extrabold text-ink mb-1">등록된 행사가 없습니다</div>
+              <div className="t-sub mb-4">{canCreate ? '첫 행사를 등록해서 파트너 신청을 받아보세요' : '가입 승인 후 행사를 등록할 수 있습니다'}</div>
+              {canCreate && <Link href="/host/create-event" className="btn-primary text-[13px]">＋ 새 행사 등록</Link>}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {sortedEvents.map((e) => (
+                <EventStatusCard
+                  key={e.id}
+                  event={e}
+                  status={eventStatus(e, today)}
+                  agg={byEvent.get(e.id)}
+                  fav={favCounts[e.id] ?? 0}
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* ⑤ 후속 관리 — 확정 파트너 입점·정산 */}
+        {followEvent && (
+          <FollowUpSection
+            event={followEvent}
+            agg={byEvent.get(followEvent.id)}
+            approvedApps={hostApps.filter((a) => a.event_id === followEvent.id && a.status === 'approved')}
+            today={today}
+          />
+        )}
+
+        {/* 전국 플랫폼 현황 (참고) */}
+        {platformStats.total > 0 && (
+          <section className="mt-8">
+            <div className="card py-3.5">
+              <div className="flex items-center justify-between mb-2.5">
+                <div className="text-[12px] font-bold text-ink">전국 플랫폼 현황</div>
+                <Link href="/calendar" className="text-[12px] font-bold text-info hover:underline shrink-0">전체 행사 달력 →</Link>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <PlatformTile label="등록 행사" value={platformStats.total.toLocaleString()} accent />
+                <PlatformTile label="모집 중" value={platformStats.recruiting.toLocaleString()} />
+                <PlatformTile label="이번 달 진행" value={platformStats.thisMonth.toLocaleString()} />
+                <PlatformTile label="축제" value={platformStats.festival.toLocaleString()} />
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* 다가오는 전국 행사 — 일정 참고 */}
         {upcomingEvents.length > 0 && (
-          <div className="mt-8">
+          <section className="mt-8">
             <div className="flex items-end justify-between mb-4">
               <div>
                 <div className="t-section">다가오는 전국 행사</div>
-                <div className="t-sub mt-1">내 행사 일정을 잡을 때 참고하세요 · 전국에서 열리는 행사</div>
+                <div className="t-sub mt-1">내 행사 일정을 잡을 때 참고하세요</div>
               </div>
               <Link href="/calendar" className="btn-secondary text-[13px] shrink-0">행사 달력 →</Link>
             </div>
@@ -392,8 +391,8 @@ export default function HostDashboardPage() {
                   <Link key={e.id} href={`/events/${e.id}`} className="card card-hover block p-4">
                     <div className="flex items-center gap-1.5 mb-2">
                       <span className={`badge ${t === 'apply' ? 'badge-warning' : 'badge-info'}`}>{t === 'apply' ? '모집' : (e.category || '정보')}</span>
-                      <span className="text-[11px] font-bold text-text-tertiary">{e.region}</span>
-                      {dd !== null && dd >= 0 && <span className="text-[11px] font-extrabold text-accent-warm ml-auto">{dd === 0 ? '오늘' : `D-${dd}`}</span>}
+                      <span className="text-[12px] font-bold text-text-tertiary">{e.region}</span>
+                      {dd !== null && dd >= 0 && <span className="text-[12px] font-extrabold text-accent-warm ml-auto">{dd === 0 ? '오늘' : `D-${dd}`}</span>}
                     </div>
                     <div className="text-[14px] font-bold text-ink line-clamp-1 mb-1">{e.name}</div>
                     <div className="text-[12px] text-text-secondary">{periodLabel(e.start_date, e.end_date)}</div>
@@ -401,10 +400,144 @@ export default function HostDashboardPage() {
                 );
               })}
             </div>
-          </div>
+          </section>
         )}
       </div>
     </main>
+  );
+}
+
+/* ── 매칭 심사 신청자 행 (적합도 신호 + 인라인 선택) ───────────── */
+function ApplicantMatchRow({
+  app, event, summary, rating, reHire, acting, onPick,
+}: {
+  app: ApplicationWithRelations; event: EventRow;
+  summary?: ApplicantSummary; rating?: RatingSummary; reHire: number;
+  acting: boolean; onPick: () => void;
+}) {
+  const s = app.seller;
+  const name = s?.business_name || s?.name || '(익명 파트너)';
+  const sameRegion = regionMatch(s?.region, event.region);
+  const docV = summary?.docVerified ?? 0;
+  return (
+    <div className="flex items-center gap-3 bg-surface border border-line rounded-input p-2.5">
+      <div className="w-9 h-9 rounded-input bg-surface-sunken border border-line-faint flex items-center justify-center text-[16px] shrink-0" aria-hidden>
+        {s?.category?.includes('커피') || s?.category?.includes('음료') ? '☕' : '🥘'}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="text-[13.5px] font-extrabold text-ink truncate mb-1">{name}</div>
+        <div className="flex flex-wrap gap-1">
+          {s?.category && <Fit tone="ok">✓ 업종 {s.category}</Fit>}
+          <Fit tone={sameRegion ? 'ok' : 'neutral'}>{sameRegion ? '지역 일치' : (firstToken(s?.region) || '지역 미기재')}</Fit>
+          {rating && rating.review_count > 0
+            ? <Fit tone="star">★ {rating.avg_score.toFixed(1)}</Fit>
+            : <Fit tone="neutral">평가 신규</Fit>}
+          {docV > 0 ? <Fit tone="ok">서류 {docV}검증</Fit> : <Fit tone="neutral">서류 미검증</Fit>}
+          {reHire > 0 && <Fit tone="re">재참여 {reHire}회</Fit>}
+        </div>
+      </div>
+      <button
+        onClick={onPick}
+        disabled={acting}
+        className={`btn-primary text-[12.5px] py-2 px-3.5 shrink-0 self-center ${acting ? 'opacity-60 pointer-events-none' : ''}`}
+      >
+        {acting ? '처리 중…' : '선택'}
+      </button>
+    </div>
+  );
+}
+
+function Fit({ tone, children }: { tone: 'ok' | 'neutral' | 'star' | 're'; children: React.ReactNode }) {
+  const cls = {
+    ok: 'bg-success-bg text-success',
+    star: 'text-accent-deep',
+    neutral: 'bg-surface-sunken text-text-secondary border border-line-faint',
+    re: 'bg-surface-sunken text-text-secondary border border-line-faint',
+  }[tone];
+  const extra = tone === 'star' ? { background: '#FFF3C4' } : undefined;
+  return <span className={`text-[10.5px] font-bold rounded px-1.5 py-0.5 whitespace-nowrap ${cls}`} style={extra}>{children}</span>;
+}
+
+/* ── 내 행사 상태 카드 ───────────────────────────────────────── */
+function EventStatusCard({ event: e, status, agg, fav }: { event: EventRow; status: EvStatus; agg?: { pending: number; approved: number; total: number }; fav: number }) {
+  const pending = agg?.pending ?? 0;
+  const approved = agg?.approved ?? 0;
+  const total = agg?.total ?? 0;
+  const dd = daysUntil(status === 'live' ? e.end_date : e.start_date);
+  const ddLabel = status === 'ended' ? '종료' : status === 'live' ? '진행중' : dd === 0 ? '오늘' : dd !== null && dd > 0 ? `D-${dd}` : '—';
+  const bar = { open: 'bg-success', live: 'bg-info', soon: 'bg-danger', ended: 'bg-text-tertiary' }[status];
+  const st = {
+    open: { t: '모집중', cls: 'badge-success' },
+    live: { t: '진행중', cls: 'badge-info' },
+    soon: { t: '마감임박', cls: 'badge-danger' },
+    ended: { t: '종료', cls: '' },
+  }[status];
+  const action = pending > 0 || status === 'open' || status === 'soon' ? { href: '/host/applicants', label: '신청자 관리' } : { href: `/host/events/${e.id}/edit`, label: '관리' };
+  return (
+    <Link href={action.href} className="flex items-stretch gap-3 bg-surface border border-line rounded-card p-3 card-hover">
+      <span className={`w-1 rounded-pill shrink-0 ${bar}`} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5 mb-1">
+          <span className={`badge ${st.cls}`}>{st.t}</span>
+          <span className="text-[14px] font-extrabold text-ink truncate">{e.name}</span>
+        </div>
+        <div className="text-[12.5px] text-text-secondary" style={{ fontVariantNumeric: 'tabular-nums' }}>
+          신청 <b className="text-ink">{total}</b> · 확정 <b className="text-ink">{approved}</b>{e.capacity ? `/${e.capacity}` : ''}
+          {pending > 0 && <span className="text-warning font-semibold"> · 심사 대기 {pending}</span>}
+          {fav > 0 && <span className="text-text-tertiary"> · ★ {fav}</span>}
+        </div>
+      </div>
+      <div className="text-right shrink-0 self-center">
+        <div className={`text-[12px] font-extrabold ${status === 'soon' ? 'text-danger' : 'text-accent-warm'}`}>{ddLabel}</div>
+        <div className="text-[12px] font-bold text-info mt-0.5">{action.label}</div>
+      </div>
+    </Link>
+  );
+}
+
+/* ── 후속 관리 ───────────────────────────────────────────────── */
+function FollowUpSection({ event: e, agg, approvedApps, today }: { event: EventRow; agg?: { pending: number; approved: number; total: number }; approvedApps: ApplicationWithRelations[]; today: string }) {
+  const approved = agg?.approved ?? 0;
+  const days = Math.max(1, Math.ceil((new Date(e.end_date).getTime() - new Date(e.start_date).getTime()) / 86400000) + 1);
+  const expectedRevenue = e.fee * days * approved;
+  const platformFee = Math.round(expectedRevenue * 0.05);
+  const issued = approvedApps.filter((a) => a.qr_token).length;
+  return (
+    <section className="mt-8">
+      <div className="flex items-end justify-between mb-1">
+        <h2 className="t-section">후속 관리 · {e.name}</h2>
+      </div>
+      <div className="t-sub mb-4">확정된 파트너 입점·정산을 한 곳에서</div>
+      <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))' }}>
+        <div className="card">
+          <div className="t-section">입점 확인증 <span className="text-[12px] font-semibold text-text-tertiary">(현장용)</span></div>
+          <div className="t-sub mt-1 mb-4">승인 파트너에게 발급하는 <b>현장 체크인용 확인증</b>입니다. 입점 자격만 확인하며 <b>결제·정산과 무관</b>합니다.</div>
+          <div className="grid gap-2 text-[13px] mb-4">
+            <div className="flex justify-between p-3 rounded-input bg-surface-sunken">
+              <span className="text-text-secondary">발급 완료</span>
+              <span className="font-extrabold text-success" style={{ fontVariantNumeric: 'tabular-nums' }}>{issued} / {approved}</span>
+            </div>
+          </div>
+          <ApprovedQrList applications={approvedApps} />
+        </div>
+
+        <div className="card">
+          <div className="t-section mb-4">정산 요약 (예상)</div>
+          <div className="space-y-3 text-[13px]">
+            <div className="flex justify-between"><span className="text-text-secondary">참가비 합계</span><span className="font-semibold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{expectedRevenue.toLocaleString()}</span></div>
+            <div className="flex justify-between"><span className="text-text-secondary">플랫폼 수수료 (5%)</span><span className="font-semibold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>-₩{platformFee.toLocaleString()}</span></div>
+            <div className="border-t border-line-faint pt-3 flex justify-between items-baseline">
+              <span className="font-bold text-ink">정산 예정액</span>
+              <span className="text-[20px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>₩{(expectedRevenue - platformFee).toLocaleString()}</span>
+            </div>
+            {e.settlement_method && (
+              <div className="flex justify-between text-[12px]"><span className="text-text-tertiary">정산 방식</span><span className="font-semibold text-ink">{e.settlement_method}</span></div>
+            )}
+            <div className="mt-1 text-[11px] text-text-tertiary">{e.settlement_cycle || '행사 종료 후 3영업일'} 예정{e.vat_included ? ' · 참가비 부가세 포함' : ' · 참가비 부가세 별도'}</div>
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -420,7 +553,7 @@ function PlatformTile({ label, value, accent }: { label: string; value: string; 
 function HostStatusBanner({ status }: { status?: string | null }) {
   if (status === '가입 심사') {
     return (
-      <div className="card mb-3" style={{ borderColor: '#E4C97E', background: 'var(--warning-bg, #FBF5E6)' }}>
+      <div className="card" style={{ borderColor: '#E4C97E', background: 'var(--warning-bg, #FBF5E6)' }}>
         <div className="flex items-start gap-3">
           <div className="leading-none mt-0.5"><Icon name="clock" size={20} className="text-warning" /></div>
           <div>
@@ -435,7 +568,7 @@ function HostStatusBanner({ status }: { status?: string | null }) {
   }
   if (status === '반려') {
     return (
-      <div className="card mb-3" style={{ borderColor: '#E0A99B', background: 'var(--danger-bg, #FBECE8)' }}>
+      <div className="card" style={{ borderColor: '#E0A99B', background: 'var(--danger-bg, #FBECE8)' }}>
         <div className="flex items-start gap-3">
           <div className="leading-none mt-0.5"><Icon name="warn" size={20} className="text-danger" /></div>
           <div>
@@ -531,24 +664,3 @@ function ApprovedQrList({ applications }: { applications: ApplicationWithRelatio
     </div>
   );
 }
-
-function StatTile({ label, n, tone }: { label: string; n: number; tone: 'warning' | 'success' | 'danger' }) {
-  const color = tone === 'success' ? 'var(--success,#1D6B2A)' : tone === 'danger' ? 'var(--danger,#9B2C22)' : 'var(--warning,#7A5B00)';
-  return (
-    <div className="rounded-input p-3 text-center" style={{ background: 'var(--bg-surface-sunken, #FDFBF6)' }}>
-      <div className="text-[24px] font-extrabold leading-none" style={{ color, fontVariantNumeric: 'tabular-nums' }}>{n}</div>
-      <div className="text-[12.5px] text-text-secondary mt-1">{label}</div>
-    </div>
-  );
-}
-
-function HostMetric({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
-  return (
-    <div className="rounded-input p-3" style={{ background: 'var(--bg-surface-sunken, #FDFBF6)' }}>
-      <div className="text-[12.5px] text-text-tertiary mb-1 truncate">{label}</div>
-      <div className="text-[22px] font-extrabold text-ink leading-tight tracking-[-0.02em]" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sub && <div className={`text-[12px] mt-0.5 truncate ${warn ? 'text-warning font-semibold' : 'text-text-secondary'}`}>{sub}</div>}
-    </div>
-  );
-}
-

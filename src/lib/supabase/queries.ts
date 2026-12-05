@@ -1258,6 +1258,21 @@ export async function fetchRatingSummary(sellerId: string): Promise<RatingSummar
   return (data as RatingSummary) ?? null;
 }
 
+/** 평가 요약 일괄 조회(N+1 방지) · seller_id → RatingSummary · 주최 매칭 심사용 */
+export async function fetchRatingSummaries(sellerIds: string[]): Promise<Record<string, RatingSummary>> {
+  const out: Record<string, RatingSummary> = {};
+  const ids = [...new Set(sellerIds.filter(Boolean))];
+  if (ids.length === 0) return out;
+  const supabase = createClient();
+  const { data, error } = await supabase
+    .from('seller_rating_summary')
+    .select('*')
+    .in('seller_id', ids);
+  if (error) throw error;
+  for (const r of (data ?? []) as RatingSummary[]) out[r.seller_id] = r;
+  return out;
+}
+
 /** 평가 등록 (주최사 · v33 당근식 태그 + 보류공개)
  *  reveal_at = 행사 종료 + 14일 (없으면 지금+14일) → 그 전까지 파트너·미래주최에 비공개(작성자·관리자만).
  *  개선점(improve_tags)은 원본에만 저장 → 집계 반영 + 파트너 본인만 열람(공개뷰엔 제외). */
