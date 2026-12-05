@@ -360,8 +360,8 @@ export default function EventsListPage() {
         {/* 자격 미충족 → 정보형만 열람 안내 */}
         {restrictInfo && (
           <div className="card mb-6" style={{ background: 'var(--warning-bg, #FFF9E6)', borderColor: '#E7DCA8' }}>
-            <div className="text-[13px] font-bold text-ink mb-1"><Icon name="lock" size={14} /> 정보 제공 행사만 볼 수 있어요</div>
-            <div className="text-[12px] text-text-secondary">
+            <div className="text-[14px] font-bold text-ink mb-1"><Icon name="lock" size={14} /> 정보 제공 행사만 볼 수 있어요</div>
+            <div className="text-[12.5px] text-text-secondary">
               {gate?.role === 'seller'
                 ? <>필수 서류 6종을 관리자 검증까지 마치면 <b>신청 가능 행사</b>의 상세와 신청이 열립니다. 서류 검증 {gate.docsDone}/{REQUIRED_DOC_KINDS.length} · <Link href="/seller/documents" className="text-info font-semibold underline">서류 등록 →</Link></>
                 : <>신청 가능 행사는 검증된 입점 파트너만 볼 수 있습니다. <Link href="/signup" className="text-info font-semibold underline">입점 파트너 가입 →</Link></>}
@@ -387,7 +387,7 @@ export default function EventsListPage() {
           {filtered.length !== events.length && (
             <button
               onClick={() => { setRegion('전체'); setType('all'); setStatusFilter('all'); setMonth('all'); setQ(''); }}
-              className="text-[12px] font-semibold text-accent-warm hover:text-accent-deep"
+              className="text-[12.5px] font-semibold text-accent-warm hover:text-accent-deep"
             >
               필터 초기화
             </button>
@@ -431,20 +431,20 @@ function EventCard({ event: e, phase }: { event: EventRow; phase: Phase }) {
     <Link href={`/events/${e.id}`} className={`card card-hover ${t === 'apply' ? 'card-apply' : 'card-info'} block`}>
       <div className="flex items-center justify-between gap-2 mb-3">
         <div className="flex items-center gap-1.5">
-          <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ background: pm.bg, color: pm.fg }}>{pm.label}</span>
+          <span className="text-[12.5px] font-bold px-2 py-0.5 rounded-full" style={{ background: pm.bg, color: pm.fg }}>{pm.label}</span>
           <span className={`badge ${t === 'apply' ? 'badge-warning' : 'badge-info'}`}>
             {t === 'apply' ? '신청형' : (e.category || '정보형')}
           </span>
         </div>
         {t === 'apply' && (
-          <span className={`text-[12px] font-extrabold ${urgent ? 'text-danger' : 'text-warning'}`}>
+          <span className={`text-[13px] font-extrabold ${urgent ? 'text-danger' : 'text-warning'}`}>
             {deadlineLabel(e.deadline)}
           </span>
         )}
       </div>
       <div className="t-card mb-2 line-clamp-1">{e.name}</div>
       <DemandBadge score={e.demand_score} tags={e.demand_tags} />
-      <div className="space-y-1.5 text-[13px] text-text-secondary">
+      <div className="space-y-1.5 text-[14px] text-text-secondary">
         <Row label="일정" value={periodLabel(e.start_date, e.end_date)} />
         <Row label="장소" value={`${e.region} ${e.address.split(' ').slice(1, 3).join(' ')}`} />
         <Row label="자리" value={e.capacity ?? '공고 예정'} />
@@ -452,13 +452,13 @@ function EventCard({ event: e, phase }: { event: EventRow; phase: Phase }) {
       <div className="flex items-baseline justify-between mt-3 pt-3 border-t border-line-faint">
         {t === 'apply' ? (
           <>
-            <span className="text-[11px] text-text-tertiary">참가비</span>
-            <span className="text-[15px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>{feeLabel(e.fee, e.fee_rate)}</span>
+            <span className="text-[12.5px] text-text-tertiary">참가비</span>
+            <span className="text-[16px] font-extrabold text-ink" style={{ fontVariantNumeric: 'tabular-nums' }}>{feeLabel(e.fee, e.fee_rate)}</span>
           </>
         ) : (
           <>
-            <span className="text-[11px] text-text-tertiary">정보 제공</span>
-            <span className="text-[12px] font-semibold text-text-secondary">참가·자리는 주최에 문의</span>
+            <span className="text-[12.5px] text-text-tertiary">정보 제공</span>
+            <span className="text-[12.5px] font-semibold text-text-secondary">참가·자리는 주최에 문의</span>
           </>
         )}
       </div>
@@ -478,13 +478,13 @@ function DemandBadge({ score, tags }: { score?: number | null; tags?: string[] |
   return (
     <div className="flex flex-wrap items-center gap-1.5 mb-3">
       <span
-        className="text-[11px] font-bold px-2 py-0.5 rounded-full"
+        className="text-[12px] font-bold px-2 py-0.5 rounded-full"
         style={{ background: tone.bg, color: tone.fg }}
       >
         입지 {level.label}
       </span>
       {(tags ?? []).slice(0, 3).map((t) => (
-        <span key={t} className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-text-secondary">
+        <span key={t} className="text-[12px] font-semibold px-1.5 py-0.5 rounded-full bg-muted text-text-secondary">
           {t}
         </span>
       ))}
@@ -504,7 +504,7 @@ function Row({ label, value }: { label: string; value: string }) {
 function FilterGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <div className="text-[11px] font-bold uppercase tracking-[0.05em] text-text-tertiary mb-2">{label}</div>
+      <div className="text-[12px] font-bold uppercase tracking-[0.05em] text-text-tertiary mb-2">{label}</div>
       {children}
     </div>
   );
