@@ -225,11 +225,72 @@ function MockSlots() {
   );
 }
 
+function MockDailyHome() {
+  return (
+    <div>
+      <div className="rounded-input p-2.5 mb-2" style={{ background: 'var(--cream, #FFF7DE)', border: '1px solid var(--line, #E7E2D6)' }}>
+        <div className="text-[11px] font-extrabold text-ink mb-1.5">안녕하세요, 민지네 분식님</div>
+        <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
+          <span className="text-[14px] leading-none">🌤️</span>
+          <span className="font-extrabold text-ink">오늘 7°</span>
+          <span className="font-bold rounded-pill px-1.5 py-0.5" style={{ background: 'var(--bg-surface,#fff)', color: 'var(--success)' }}>대기 좋음</span>
+          <span className="text-text-secondary">주말 토5°/일6°</span>
+        </div>
+      </div>
+      <div className="flex items-center gap-2 rounded-input border border-line-faint px-2.5 py-2 mb-2">
+        <span className="text-[14px]">📦</span>
+        <div>
+          <div className="text-[8.5px] font-extrabold text-accent-warm">오늘 체크 · 내 창고</div>
+          <div className="text-[10.5px] font-extrabold text-ink">12종 관리 중 <span className="text-danger">· 부족 2종</span></div>
+        </div>
+      </div>
+      <div className="rounded-input border border-line-faint px-2.5 py-2">
+        <div className="flex items-center justify-between mb-1">
+          <Badge tone="warn">신청형</Badge>
+          <span className="text-[9px] font-extrabold" style={{ color: 'var(--warn)' }}>D-6</span>
+        </div>
+        <div className="text-[11px] font-extrabold text-ink mb-1.5">서울숲 가을 플리마켓</div>
+        <div className="text-center text-[9.5px] font-extrabold text-ink rounded-input py-1.5" style={{ background: 'var(--accent,#FFC800)' }}>신청하기 →</div>
+      </div>
+    </div>
+  );
+}
+function MockMatch() {
+  const apps = [
+    { n: '민지네 분식', e: '🥘', fits: [['업종 분식', 'ok'], ['지역 일치', 'ok'], ['★ 4.8', 'star'], ['서류검증', 'ok'], ['재참여 2회', 'muted']] },
+    { n: '로스터리 1984', e: '☕', fits: [['업종 커피', 'ok'], ['마포 6km', 'muted'], ['★ 4.6', 'star'], ['서류검증', 'ok']] },
+  ] as const;
+  const fitCls = (t: string) => t === 'ok' ? 'text-success' : t === 'star' ? 'text-accent-deep' : 'text-text-secondary';
+  const fitBg = (t: string) => t === 'ok' ? 'var(--success-bg,#E9F4EC)' : t === 'star' ? '#FFF3C4' : 'var(--bg-surface-sunken,#FDFBF6)';
+  return (
+    <div>
+      <div className="text-[10px] font-bold text-text-tertiary mb-2">신청자가 내 행사와 맞는지 신호로 판단 → 바로 선택</div>
+      <div className="space-y-2">
+        {apps.map((a) => (
+          <div key={a.n} className="flex items-center gap-2 rounded-input border border-line-faint px-2.5 py-2">
+            <span className="w-7 h-7 rounded-input flex items-center justify-center text-[14px] shrink-0" style={{ background: 'var(--bg-surface-sunken,#FDFBF6)' }}>{a.e}</span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[10.5px] font-extrabold text-ink mb-1">{a.n}</div>
+              <div className="flex flex-wrap gap-1">
+                {a.fits.map(([l, t]) => (
+                  <span key={l} className={`text-[8.5px] font-bold rounded px-1.5 py-0.5 ${fitCls(t)}`} style={{ background: fitBg(t) }}>{l}</span>
+                ))}
+              </div>
+            </div>
+            <span className="text-[9.5px] font-extrabold text-ink rounded-input px-2.5 py-1.5 shrink-0" style={{ background: 'var(--accent,#FFC800)' }}>선택</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 type Shot = { path: string; title: string; desc: string; el: React.ReactNode };
 const GROUPS: { role: string; mark: string; tone: string; shots: Shot[] }[] = [
   {
     role: '입점 파트너', mark: '입', tone: '푸드트럭·음식부스 사업자',
     shots: [
+      { path: '/dashboard', title: '데일리 홈 · 매일 여는 면', desc: '로그인하면 오늘 날씨, 부족한 재고, 내게 맞는 행사가 한 화면에. 장사 나가는 아침 제일 먼저 엽니다.', el: <MockDailyHome /> },
       { path: '/events', title: '행사 찾기', desc: '지역·기간·상권·예상 수익까지 보이는 행사 자리를 한눈에 탐색합니다.', el: <MockEvents /> },
       { path: '/seller/simulator', title: '손익 시뮬레이터', desc: '방문객·객단가만 넣으면 최악·현실·최상 3가지 순익을 즉시 계산합니다.', el: <MockSimulator /> },
       { path: '/events/…', title: '자리 적합도 자동 대조', desc: '내 차량·전기·조리 조건과 행사 자리 조건을 자동으로 맞춰 부적합을 미리 알려줍니다.', el: <MockFit /> },
@@ -241,6 +302,7 @@ const GROUPS: { role: string; mark: string; tone: string; shots: Shot[] }[] = [
     role: '행사 주최', mark: '주', tone: '축제·팝업·플리마켓 운영',
     shots: [
       { path: '/host/create-event', title: '행사 등록 · 모집 공고', desc: '일정·장소·조건·모집 부문·필수 서류를 손쉽게 등록합니다.', el: <MockCreate /> },
+      { path: '/host', title: '매칭 심사 · 적합도로 선택', desc: '신청자마다 업종·지역·평가·서류검증·재참여 신호를 한눈에 보고, 내 행사와 맞는 파트너를 바로 선택합니다.', el: <MockMatch /> },
       { path: '/host/create-event', title: '상권 자동 분석', desc: '행사 주소만 입력하면 반경 1km 인근 시설을 자동 분석해 입지를 보여줍니다.', el: <MockNearby /> },
       { path: '/host/create-event', title: '부문별 모집 관리', desc: '푸드트럭·플리마켓·체험부스 등 부문마다 참가비·시설을 다르게 모집합니다.', el: <MockSlots /> },
       { path: '/host/applicants', title: '신청자 관리', desc: '서류·매장·부스 사진까지 확인하고 검증된 파트너를 승인합니다.', el: <MockApplicants /> },
@@ -269,7 +331,7 @@ export default function TourPage() {
           로그인 없이 <span style={{ color: 'var(--accent-warm)' }}>주요 화면</span>을 미리 살펴보세요
         </h1>
         <p className="text-text-secondary leading-[1.65] mx-auto" style={{ fontSize: 'clamp(14px, 2vw, 17px)', maxWidth: '540px' }}>
-          입점 파트너 · 행사 주최 · 운영 관리자 각 역할의 핵심 화면입니다. (예시 데이터로 구성)
+          입점 파트너와 행사 주최, 각 역할의 핵심 화면입니다. (예시 데이터로 구성)
         </p>
       </section>
 
@@ -285,7 +347,7 @@ export default function TourPage() {
             </div>
             <div className="grid gap-5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
               {g.shots.map((s) => (
-                <div key={s.path}>
+                <div key={s.title}>
                   <Frame path={s.path}>{s.el}</Frame>
                   <div className="mt-2.5 px-0.5">
                     <div className="text-[14px] font-extrabold text-ink mb-0.5">{s.title}</div>

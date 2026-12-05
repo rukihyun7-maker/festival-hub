@@ -178,17 +178,17 @@ export default function LoginPage() {
           <div className="relative overflow-hidden -mx-2">
             <div className="text-[11px] font-bold tracking-[0.1em] uppercase mb-3 px-2" style={{ color: 'rgba(255,255,255,0.5)' }}>최근 등록 행사</div>
             <div className="whitespace-nowrap animate-marquee text-[13px] font-medium" style={{ color: 'rgba(255,255,255,0.68)' }}>
-              <span className="inline-block px-6">서울숲 8월 플리마켓</span>
+              <span className="inline-block px-6">서울숲 가을 플리마켓</span>
               <span className="text-white/20">·</span>
-              <span className="inline-block px-6">2026 강릉 커피축제</span>
+              <span className="inline-block px-6">강릉 커피축제</span>
               <span className="text-white/20">·</span>
-              <span className="inline-block px-6">잠실 대단지 썸머 페스티벌</span>
+              <span className="inline-block px-6">한강 밤도깨비 야시장</span>
               <span className="text-white/20">·</span>
-              <span className="inline-block px-6">CJ 임직원 감사 페스티벌</span>
+              <span className="inline-block px-6">수원 화성 문화축제</span>
               <span className="text-white/20">·</span>
-              <span className="inline-block px-6">현대백화점 판교점 F&B 팝업</span>
+              <span className="inline-block px-6">판교 복합몰 F&B 팝업</span>
               <span className="text-white/20">·</span>
-              <span className="inline-block px-6">세종대 해오름제</span>
+              <span className="inline-block px-6">대학 가을 축제 한마당</span>
             </div>
           </div>
 
