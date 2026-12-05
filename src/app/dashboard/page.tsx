@@ -15,6 +15,15 @@ import type { EventRow, ApplicationWithRelations, Profile, SaleWithEvent, Docume
  * 홈(대시보드) · Supabase 연동
  * 로그인 사용자 프로필 + 마감 임박 4건 + 내 신청 요약 + 매출 요약
  */
+type NextAction = {
+  tone: 'danger' | 'warning' | 'info' | 'neutral';
+  label: string;
+  title: string;
+  desc: string;
+  cta: string;
+  href: string;
+};
+
 export default function DashboardPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [deadlineEvents, setDeadlineEvents] = useState<EventRow[]>([]);
@@ -74,6 +83,19 @@ export default function DashboardPage() {
       daysLeft: s.doc?.expires_at ? Math.ceil((new Date(s.doc.expires_at).getTime() - Date.now()) / 86400000) : null,
     }));
 
+  // '다음 할 일' — 가장 중요한 단일 액션 하나만 크게 안내(모바일 우선 · 다양한 연령대)
+  const nextAction: NextAction | null = loading ? null : (() => {
+    if (expiryAlerts.length > 0)
+      return { tone: 'danger', label: '서류 갱신 필요', title: `서류 ${expiryAlerts.length}건이 만료됐거나 곧 만료돼요`, desc: '갱신·재검증 전까지 신청 자격이 제한됩니다.', cta: '서류 갱신하기', href: '/seller/documents' };
+    if (!docsVerified)
+      return { tone: 'warning', label: '서류 등록하기', title: `필수 서류를 등록하면 신청이 열려요${missingCount > 0 ? ` (${missingCount}건 남음)` : ''}`, desc: '한 번 등록하면 행사마다 자동으로 첨부됩니다.', cta: '필수 서류 등록', href: '/seller/documents' };
+    if (deadlineThisWeek > 0)
+      return { tone: 'warning', label: '마감 임박', title: `이번 주 마감 ${deadlineThisWeek}건, 지금 신청하세요`, desc: '마감 전 서류와 함께 바로 신청할 수 있어요.', cta: '신청할 행사 보기', href: '/events' };
+    if (pendingCount > 0)
+      return { tone: 'info', label: '승인 대기', title: `신청 ${pendingCount}건이 주최 승인을 기다리고 있어요`, desc: '승인되면 알림으로 알려드릴게요. 새 행사도 둘러보세요.', cta: '행사 더 보기', href: '/events' };
+    return { tone: 'neutral', label: '오늘의 추천', title: '급한 일은 없어요. 새 행사를 둘러볼까요?', desc: '관심 지역에 어울리는 행사를 찾아보세요.', cta: '행사 찾기', href: '/events' };
+  })();
+
   return (
     <main className="min-h-screen bg-page">
       <AppNav role="seller" />
@@ -82,32 +104,29 @@ export default function DashboardPage() {
         {/* 공지 배너 (관리자 발행 · 대상별) */}
         <AnnouncementBanner />
 
-        {/* 히어로 · 인사 + 상태 요약 카드 */}
+        {/* 히어로 · 인사 + '다음 할 일' + 활동 요약 */}
         <section className="animate-fh-up">
-          <h1 className="text-[22px] font-extrabold text-ink tracking-[-0.02em] mb-4">
+          <h1 className="text-[24px] font-extrabold text-ink tracking-[-0.02em] mb-4">
             안녕하세요, {profile?.name ?? '게스트'}님
           </h1>
-          {/* 뉴스레터 배너 (이름 ↔ 첫 카드 사이) */}
+          {/* 뉴스레터 배너 (이름 ↔ 넛지 사이) */}
           <div className="mb-4"><NewsBanner /></div>
-          <div className="card">
-            {/* 상태 한 줄 */}
-            <div className="flex items-center gap-2 mb-5 flex-wrap">
-              {deadlineThisWeek > 0 ? (
-                <>
-                  <span className="badge badge-warning">이번 주 {deadlineThisWeek}건 마감 임박</span>
-                  <span className="text-[12px] text-text-secondary">서류부터 챙기세요</span>
-                </>
-              ) : (
-                <span className="text-[12px] text-text-secondary">관심 지역 새 행사가 뜨면 알려드릴게요</span>
-              )}
-            </div>
-            {/* 핵심 지표 3 */}
-            <div className="grid grid-cols-3 mb-5">
+
+          {/* ① 다음 할 일 — 가장 눈에 띄는 단일 액션 카드 */}
+          {nextAction ? (
+            <NextActionCard action={nextAction} />
+          ) : (
+            <div className="card h-[132px] animate-pulse" aria-hidden />
+          )}
+
+          {/* ② 내 활동 요약 */}
+          <div className="card mt-4">
+            <div className="t-sub mb-4">내 활동 요약</div>
+            <div className="grid grid-cols-3">
               <Metric label="진행 중 신청" value={loading ? '—' : `${applications.length}건`} sub={`대기 ${pendingCount} · 승인 ${approvedCount}`} />
               <Metric label="누적 매출" value={loading ? '—' : fmtMoney(totalRevenue)} sub={sales.length > 0 ? `${sales.length}회 참여` : '이력 없음'} border />
               <Metric label="서류 검증" value={loading ? '—' : `${verifiedDocsCount}/${docSlots.length || 7}`} sub={docsPercent === 100 ? '완료' : missingCount > 0 ? `${missingCount}건 남음` : '진행 중'} border />
             </div>
-            <Link href="/events" className="btn-primary w-full">행사 찾기</Link>
           </div>
         </section>
 
@@ -270,13 +289,43 @@ export default function DashboardPage() {
   );
 }
 
-/** 상태 카드 내 핵심 지표 (큰 숫자 · 스캔용) */
+/** '다음 할 일' — 가장 눈에 띄는 단일 액션 카드 (색 + 라벨 · 색맹 대비) */
+function NextActionCard({ action }: { action: NextAction }) {
+  const tone = {
+    danger:  { bg: 'var(--danger-bg)',  border: '#E5B8AE', chipBg: '#F6D7D1', chipText: 'var(--danger)',   dot: '#9B2C22' },
+    warning: { bg: 'var(--warning-bg)', border: '#E8D27A', chipBg: '#FBE8A5', chipText: 'var(--warning)',  dot: '#7A5B00' },
+    info:    { bg: 'var(--info-bg)',    border: '#B9C6EA', chipBg: '#D6E0F7', chipText: 'var(--info)',     dot: '#2B4B9B' },
+    neutral: { bg: 'var(--bg-surface)', border: 'var(--line)', chipBg: 'var(--bg-muted)', chipText: 'var(--ink-soft)', dot: '#8F6D00' },
+  }[action.tone];
+  return (
+    <Link
+      href={action.href}
+      className="card card-hover block"
+      style={{ background: tone.bg, borderColor: tone.border }}
+    >
+      <div className="flex items-center justify-between mb-2.5">
+        <span
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold px-2.5 py-1 rounded-full"
+          style={{ background: tone.chipBg, color: tone.chipText }}
+        >
+          <span className="w-1.5 h-1.5 rounded-full" style={{ background: tone.dot }} />
+          다음 할 일 · {action.label}
+        </span>
+      </div>
+      <div className="text-[18px] font-extrabold text-ink leading-snug mb-1.5">{action.title}</div>
+      <div className="t-sub mb-4" style={{ color: 'var(--text-secondary)' }}>{action.desc}</div>
+      <span className="btn-primary w-full">{action.cta} →</span>
+    </Link>
+  );
+}
+
+/** 활동 요약 내 핵심 지표 (큰 숫자 · 스캔용 · 접근성 상향) */
 function Metric({ label, value, sub, border }: { label: string; value: string; sub?: string; border?: boolean }) {
   return (
     <div className={`px-2 text-center ${border ? 'border-l border-line-faint' : ''}`}>
-      <div className="text-[11px] text-text-tertiary mb-1 truncate">{label}</div>
-      <div className="text-[17px] font-extrabold text-ink leading-tight" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sub && <div className="text-[10.5px] text-text-secondary mt-0.5 truncate">{sub}</div>}
+      <div className="text-[12.5px] text-text-tertiary mb-1 truncate">{label}</div>
+      <div className="text-[23px] font-extrabold text-ink leading-tight tracking-[-0.02em]" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sub && <div className="text-[12px] text-text-secondary mt-0.5 truncate">{sub}</div>}
     </div>
   );
 }

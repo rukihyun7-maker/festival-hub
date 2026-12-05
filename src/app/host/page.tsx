@@ -176,7 +176,7 @@ export default function HostDashboardPage() {
 
         {/* 인사 */}
         <div className="flex items-center justify-between mb-4">
-          <h1 className="text-[22px] font-extrabold text-ink tracking-[-0.02em]">
+          <h1 className="text-[24px] font-extrabold text-ink tracking-[-0.02em]">
             안녕하세요, {profile.business_name ?? profile.name}님
           </h1>
           {profile.status === '정상' && <Link href="/host/create-event" className="btn-primary hidden sm:inline-flex">+ 새 행사</Link>}
@@ -220,6 +220,32 @@ export default function HostDashboardPage() {
             <div className="text-[13px] font-bold text-warning mb-1">정보를 불러오지 못했어요</div>
             <div className="text-[12px] text-text-secondary">{error}</div>
           </div>
+        )}
+
+        {/* 다음 할 일 — 이 행사에 심사 대기가 있으면 가장 눈에 띄게 안내 */}
+        {pendingCount > 0 && (
+          <Link
+            href="/host/applicants"
+            className="card card-hover block mb-3"
+            style={{ background: 'var(--warning-bg)', borderColor: '#E8D27A' }}
+          >
+            <div className="mb-2.5">
+              <span
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold px-2.5 py-1 rounded-full"
+                style={{ background: '#FBE8A5', color: 'var(--warning)' }}
+              >
+                <span className="w-1.5 h-1.5 rounded-full" style={{ background: '#7A5B00' }} />
+                다음 할 일 · 심사 대기
+              </span>
+            </div>
+            <div className="text-[18px] font-extrabold text-ink leading-snug mb-1.5">
+              이 행사 신청 {pendingCount}건이 심사를 기다려요
+            </div>
+            <div className="t-sub mb-4" style={{ color: 'var(--text-secondary)' }}>
+              승인하면 파트너에게 현장 입점 확인증이 발급됩니다.
+            </div>
+            <span className="btn-primary w-full">신청자 관리하기 →</span>
+          </Link>
         )}
 
         {/* 선택 행사 상태 카드 */}
@@ -385,8 +411,8 @@ export default function HostDashboardPage() {
 function PlatformTile({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
     <div className="rounded-input p-3" style={{ background: accent ? 'var(--warning-bg, #FFF3C4)' : 'var(--bg-surface-sunken, #FDFBF6)' }}>
-      <div className="text-[20px] font-extrabold text-ink leading-none" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      <div className="text-[11px] text-text-secondary mt-1">{label}</div>
+      <div className="text-[22px] font-extrabold text-ink leading-none" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      <div className="text-[12.5px] text-text-secondary mt-1">{label}</div>
     </div>
   );
 }
@@ -510,8 +536,8 @@ function StatTile({ label, n, tone }: { label: string; n: number; tone: 'warning
   const color = tone === 'success' ? 'var(--success,#1D6B2A)' : tone === 'danger' ? 'var(--danger,#9B2C22)' : 'var(--warning,#7A5B00)';
   return (
     <div className="rounded-input p-3 text-center" style={{ background: 'var(--bg-surface-sunken, #FDFBF6)' }}>
-      <div className="text-[22px] font-extrabold leading-none" style={{ color, fontVariantNumeric: 'tabular-nums' }}>{n}</div>
-      <div className="text-[11px] text-text-secondary mt-1">{label}</div>
+      <div className="text-[24px] font-extrabold leading-none" style={{ color, fontVariantNumeric: 'tabular-nums' }}>{n}</div>
+      <div className="text-[12.5px] text-text-secondary mt-1">{label}</div>
     </div>
   );
 }
@@ -519,9 +545,9 @@ function StatTile({ label, n, tone }: { label: string; n: number; tone: 'warning
 function HostMetric({ label, value, sub, warn }: { label: string; value: string; sub?: string; warn?: boolean }) {
   return (
     <div className="rounded-input p-3" style={{ background: 'var(--bg-surface-sunken, #FDFBF6)' }}>
-      <div className="text-[11px] text-text-tertiary mb-1 truncate">{label}</div>
-      <div className="text-[17px] font-extrabold text-ink leading-tight" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sub && <div className={`text-[10.5px] mt-0.5 truncate ${warn ? 'text-warning font-semibold' : 'text-text-secondary'}`}>{sub}</div>}
+      <div className="text-[12.5px] text-text-tertiary mb-1 truncate">{label}</div>
+      <div className="text-[22px] font-extrabold text-ink leading-tight tracking-[-0.02em]" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
+      {sub && <div className={`text-[12px] mt-0.5 truncate ${warn ? 'text-warning font-semibold' : 'text-text-secondary'}`}>{sub}</div>}
     </div>
   );
 }
