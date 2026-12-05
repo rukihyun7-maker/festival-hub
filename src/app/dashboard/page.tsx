@@ -7,29 +7,22 @@ import Icon from '@/components/Icon';
 import WeatherWeek from '@/components/WeatherWeek';
 import NewsBanner from '@/components/NewsBanner';
 import AnnouncementBanner from '@/components/AnnouncementBanner';
-import { fetchDeadlineSoon, fetchMyApplications, fetchMyDocumentSlots, fetchMyProfile, fetchMySales, countVerified, flushPendingBizDoc } from '@/lib/supabase/queries';
-import { deadlineLabel, periodLabel, feeLabel, eventType, daysUntil, requiredDocsVerified } from '@/lib/types';
-import type { EventRow, ApplicationWithRelations, Profile, SaleWithEvent, DocumentSlot } from '@/lib/types';
+import { fetchDeadlineSoon, fetchMyApplications, fetchMyDocumentSlots, fetchMyProfile, fetchMySales, fetchInventoryItems, countVerified, flushPendingBizDoc } from '@/lib/supabase/queries';
+import { deadlineLabel, periodLabel, feeLabel, eventType, daysUntil, requiredDocsVerified, needsReorder } from '@/lib/types';
+import type { EventRow, ApplicationWithRelations, Profile, SaleWithEvent, DocumentSlot, InventoryItem } from '@/lib/types';
 
 /**
- * 홈(대시보드) · Supabase 연동
- * 로그인 사용자 프로필 + 마감 임박 4건 + 내 신청 요약 + 매출 요약
+ * 홈(데일리 홈) · Supabase 연동
+ * 입점 파트너가 매일 열어 보는 면: 오늘 날씨 → 내 재고 → 접수 가능한 맞춤 행사 → 소식.
+ * 긴 '할 일' 나열 대신 조용한 상태 줄로 요약하고, 만료 등 급한 건만 크게 알린다.
  */
-type NextAction = {
-  tone: 'danger' | 'warning' | 'info' | 'neutral';
-  label: string;
-  title: string;
-  desc: string;
-  cta: string;
-  href: string;
-};
-
 export default function DashboardPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [deadlineEvents, setDeadlineEvents] = useState<EventRow[]>([]);
   const [applications, setApplications] = useState<ApplicationWithRelations[]>([]);
   const [sales, setSales] = useState<SaleWithEvent[]>([]);
   const [docSlots, setDocSlots] = useState<DocumentSlot[]>([]);
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -42,17 +35,19 @@ export default function DashboardPage() {
         if (p) {
           // 가입 시 임시 보관한 사업자등록증을 첫 로그인에 업로드(유실 방지 · 이메일 인증 ON 대응)
           if (p.role === 'seller') await flushPendingBizDoc(p.id).catch(() => null);
-          const [events, apps, s, docs] = await Promise.all([
+          const [events, apps, s, docs, inv] = await Promise.all([
             fetchDeadlineSoon(4),
             fetchMyApplications(p.id).catch(() => []),
             fetchMySales(p.id).catch(() => []),
             fetchMyDocumentSlots(p.id).catch(() => []),
+            fetchInventoryItems(p.id).catch(() => []),
           ]);
           if (!cancelled) {
             setDeadlineEvents(events);
             setApplications(apps);
             setSales(s);
             setDocSlots(docs);
+            setInventory(inv);
           }
         }
       } catch (e) {
@@ -64,17 +59,17 @@ export default function DashboardPage() {
     return () => { cancelled = true; };
   }, []);
 
-  const totalRevenue = sales.reduce((s, r) => s + r.revenue, 0);
   const pendingCount = applications.filter((a) => a.status === 'pending').length;
-  const approvedCount = applications.filter((a) => a.status === 'approved').length;
   const verifiedDocsCount = countVerified(docSlots);
-  const docsPercent = docSlots.length > 0 ? Math.round((verifiedDocsCount / docSlots.length) * 100) : 0;
+  const docsTotal = docSlots.length || 7;
   const missingCount = docSlots.filter((s) => s.urgency === 'missing').length;
-  const deadlineThisWeek = deadlineEvents.filter((e) => (daysUntil(e.deadline) ?? 99) <= 7).length;
   // 신청형 열람 자격: 필수 서류 6종 검증 완료 (미충족이면 신청형은 잠금 → 정보형만)
   const docsVerified = requiredDocsVerified(docSlots);
   const applyEvents = docsVerified ? deadlineEvents : []; // 미검증엔 신청형 노출 안 함
-  // 서류 만료 알림: 만료됨/임박(≤14일) 서류
+  // 재고 요약: 관리 품목 수 · 적정재고 이하(부족) 품목 수
+  const invTotal = inventory.length;
+  const invLow = inventory.filter((it) => needsReorder(it)).length;
+  // 서류 만료 알림: 만료됨/임박(≤14일) 서류 — 유일하게 크게 알리는 급한 건
   const expiryAlerts = docSlots
     .filter((s) => s.urgency === 'expired' || s.urgency === 'expiring')
     .map((s) => ({
@@ -83,18 +78,8 @@ export default function DashboardPage() {
       daysLeft: s.doc?.expires_at ? Math.ceil((new Date(s.doc.expires_at).getTime() - Date.now()) / 86400000) : null,
     }));
 
-  // '다음 할 일' — 가장 중요한 단일 액션 하나만 크게 안내(모바일 우선 · 다양한 연령대)
-  const nextAction: NextAction | null = loading ? null : (() => {
-    if (expiryAlerts.length > 0)
-      return { tone: 'danger', label: '서류 갱신 필요', title: `서류 ${expiryAlerts.length}건이 만료됐거나 곧 만료돼요`, desc: '갱신·재검증 전까지 신청 자격이 제한됩니다.', cta: '서류 갱신하기', href: '/seller/documents' };
-    if (!docsVerified)
-      return { tone: 'warning', label: '서류 등록하기', title: `필수 서류를 등록하면 신청이 열려요${missingCount > 0 ? ` (${missingCount}건 남음)` : ''}`, desc: '한 번 등록하면 행사마다 자동으로 첨부됩니다.', cta: '필수 서류 등록', href: '/seller/documents' };
-    if (deadlineThisWeek > 0)
-      return { tone: 'warning', label: '마감 임박', title: `이번 주 마감 ${deadlineThisWeek}건, 지금 신청하세요`, desc: '마감 전 서류와 함께 바로 신청할 수 있어요.', cta: '신청할 행사 보기', href: '/events' };
-    if (pendingCount > 0)
-      return { tone: 'info', label: '승인 대기', title: `신청 ${pendingCount}건이 주최 승인을 기다리고 있어요`, desc: '승인되면 알림으로 알려드릴게요. 새 행사도 둘러보세요.', cta: '행사 더 보기', href: '/events' };
-    return { tone: 'neutral', label: '오늘의 추천', title: '급한 일은 없어요. 새 행사를 둘러볼까요?', desc: '관심 지역에 어울리는 행사를 찾아보세요.', cta: '행사 찾기', href: '/events' };
-  })();
+  const bigEvent = applyEvents[0];
+  const restEvents = applyEvents.slice(1, 4);
 
   return (
     <main className="min-h-screen bg-page">
@@ -104,40 +89,39 @@ export default function DashboardPage() {
         {/* 공지 배너 (관리자 발행 · 대상별) */}
         <AnnouncementBanner />
 
-        {/* 히어로 · 인사 + '다음 할 일' + 활동 요약 */}
+        {/* ① 인사 + 오늘 날씨 (크림 히어로) */}
         <section className="animate-fh-up">
-          <h1 className="text-[24px] font-extrabold text-ink tracking-[-0.02em] mb-4">
-            안녕하세요, {profile?.name ?? '게스트'}님
-          </h1>
-          {/* 뉴스레터 배너 (이름 ↔ 넛지 사이) */}
-          <div className="mb-4"><NewsBanner /></div>
+          <div
+            className="rounded-card p-5 md:p-6 border"
+            style={{ background: 'var(--cream, #FFF7DE)', borderColor: 'var(--line, #E7E2D6)' }}
+          >
+            <h1 className="text-[22px] md:text-[24px] font-extrabold text-ink tracking-[-0.02em] mb-3">
+              안녕하세요, {profile?.name ?? '게스트'}님
+            </h1>
+            {/* 오늘 날씨 한 줄 밴드(+주간예보 펼치기) */}
+            <WeatherWeek defaultRegion={profile?.region} variant="compact" />
+          </div>
 
-          {/* ① 다음 할 일 — 가장 눈에 띄는 단일 액션 카드 */}
-          {nextAction ? (
-            <NextActionCard action={nextAction} />
-          ) : (
-            <div className="card h-[132px] animate-pulse" aria-hidden />
-          )}
-
-          {/* ② 내 활동 요약 */}
-          <div className="card mt-4">
-            <div className="t-sub mb-4">내 활동 요약</div>
-            <div className="grid grid-cols-3">
-              <Metric label="진행 중 신청" value={loading ? '—' : `${applications.length}건`} sub={`대기 ${pendingCount} · 승인 ${approvedCount}`} />
-              <Metric label="누적 매출" value={loading ? '—' : fmtMoney(totalRevenue)} sub={sales.length > 0 ? `${sales.length}회 참여` : '이력 없음'} border />
-              <Metric label="서류 검증" value={loading ? '—' : `${verifiedDocsCount}/${docSlots.length || 7}`} sub={docsPercent === 100 ? '완료' : missingCount > 0 ? `${missingCount}건 남음` : '진행 중'} border />
-            </div>
+          {/* ② 조용한 상태 줄 — 서류·신청 요약(스캔용, 넛지 아님) */}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Link href="/seller/documents" className="status-chip">
+              <span className={`w-1.5 h-1.5 rounded-full ${docsVerified ? 'bg-success' : 'bg-warning'}`} />
+              서류 {loading ? '—' : `${verifiedDocsCount}/${docsTotal}`} 검증
+            </Link>
+            <Link href="/seller/applications" className="status-chip">
+              <span className="w-1.5 h-1.5 rounded-full bg-info" />
+              진행 신청 {loading ? '—' : `${applications.length}건`}
+              {pendingCount > 0 && <span className="text-text-tertiary">· 대기 {pendingCount}</span>}
+            </Link>
+            <Link href="/seller" className="text-[12.5px] font-semibold text-accent-warm hover:text-accent-deep ml-auto">
+              내 현황 →
+            </Link>
           </div>
         </section>
 
-        {/* 내 지역 7일 날씨 (설정 지역 기준) */}
-        <section className="mt-6">
-          <WeatherWeek defaultRegion={profile?.region} />
-        </section>
-
-        {/* 서류 만료 알림 (만료·임박 시에만) */}
+        {/* 서류 만료 알림 (만료·임박 시에만 크게) */}
         {!loading && expiryAlerts.length > 0 && (
-          <section className="mt-6">
+          <section className="mt-5">
             <div className="card" style={{ background: 'var(--danger-bg, #FBEDEA)', borderColor: '#E5B8AE' }}>
               <div className="flex items-start gap-3">
                 <span className="text-danger mt-0.5"><Icon name="warn" size={20} /></span>
@@ -160,9 +144,56 @@ export default function DashboardPage() {
           </section>
         )}
 
-        {/* 핵심 도구 · 파트너 USP (손익 시뮬 · 서류 관리) */}
+        {/* ③ 오늘 체크 — 내 창고 재고 */}
+        <section className="mt-5">
+          <InventoryCard loading={loading} total={invTotal} low={invLow} />
+        </section>
+
+        {/* ④ 접수 가능한 맞춤 행사 */}
+        <section className="mt-8">
+          <div className="flex items-end justify-between mb-1">
+            <h2 className="t-section">접수 가능한 맞춤 행사</h2>
+            <Link href="/events" className="text-[13px] font-semibold text-accent-warm hover:text-accent-deep">전체 보기 →</Link>
+          </div>
+          <div className="t-sub mb-4">
+            {profile?.region ? `${profile.region} 기준` : '관심 지역 기준'} · 내 업종에 맞는 행사를 먼저 보여드려요
+          </div>
+
+          {loading ? (
+            <div className="card animate-pulse h-[168px]" aria-hidden />
+          ) : !docsVerified ? (
+            <div className="card text-center py-12">
+              <div className="text-[15px] font-extrabold text-ink mb-1">신청 가능한 행사는 서류 검증 후 열립니다</div>
+              <div className="t-sub mb-4">필수 서류 6종을 관리자 검증까지 마치면 <b>신청형 행사</b>가 표시됩니다.<br />지금도 <b>정보형 행사</b>는 자유롭게 둘러볼 수 있어요.</div>
+              <div className="flex gap-2 justify-center">
+                <Link href="/seller/documents" className="btn-primary text-[13px]">필수 서류 등록 →</Link>
+                <Link href="/events" className="btn-secondary text-[13px]">정보형 행사 보기</Link>
+              </div>
+            </div>
+          ) : !bigEvent ? (
+            <div className="card text-center py-12">
+              <div className="text-[14px] font-semibold text-ink mb-1">지금 신청받는 행사가 없습니다</div>
+              <div className="t-sub">알림을 켜두면 새 공고가 뜰 때 안내드립니다</div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <BigEventCard event={bigEvent} />
+              {restEvents.length > 0 && (
+                <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
+                  {restEvents.map((e) => <EventMini key={e.id} event={e} />)}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* ⑤ 소식 · 뉴스레터 */}
+        <section className="mt-8">
+          <NewsBanner />
+        </section>
+
+        {/* 파트너 도구 · 손익 시뮬 · 서류 관리 (상시 접근) */}
         <section className="grid gap-3 mt-8" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))' }}>
-          {/* 손익 시뮬레이터 */}
           <Link
             href="/seller/simulator"
             className="block rounded-card p-6 transition-transform hover:-translate-y-0.5"
@@ -180,7 +211,6 @@ export default function DashboardPage() {
             </div>
           </Link>
 
-          {/* 사업자 서류 관리 */}
           <Link href="/seller/documents" className="card card-hover block p-6">
             <div className="flex items-center justify-between mb-3">
               <span className="text-[12px] font-extrabold tracking-[0.04em] text-accent-warm">사업자 서류 관리</span>
@@ -194,10 +224,10 @@ export default function DashboardPage() {
             </div>
             <div className="flex items-center gap-2">
               <div className="flex-1 h-2 rounded-pill overflow-hidden" style={{ background: 'var(--bg-muted, #F0ECE1)' }}>
-                <div className="h-full rounded-pill" style={{ width: `${docsPercent}%`, background: docsPercent === 100 ? 'var(--success, #1D6B2A)' : 'var(--accent, #FFC800)' }} />
+                <div className="h-full rounded-pill" style={{ width: `${docsTotal > 0 ? Math.round((verifiedDocsCount / docsTotal) * 100) : 0}%`, background: verifiedDocsCount >= docsTotal ? 'var(--success, #1D6B2A)' : 'var(--accent, #FFC800)' }} />
               </div>
               <span className="text-[12px] font-extrabold text-ink shrink-0" style={{ fontVariantNumeric: 'tabular-nums' }}>
-                {loading ? '—' : `${verifiedDocsCount}/${docSlots.length || 7}`}
+                {loading ? '—' : `${verifiedDocsCount}/${docsTotal}`}
               </span>
             </div>
           </Link>
@@ -212,54 +242,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* 진행 중 행사 */}
-        <section className="mt-12">
-          <div className="flex items-end justify-between mb-4">
-            <h2 className="t-section">지금 신청받는 행사</h2>
-            <Link href="/events" className="text-[13px] font-semibold text-accent-warm hover:text-accent-deep">전체 보기 →</Link>
-          </div>
-          {loading ? (
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="card">
-                  <div className="animate-pulse space-y-3">
-                    <div className="h-4 bg-muted rounded w-16" />
-                    <div className="h-5 bg-muted rounded w-3/4" />
-                    <div className="space-y-2">
-                      <div className="h-3 bg-muted rounded" />
-                      <div className="h-3 bg-muted rounded w-5/6" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : applyEvents.length === 0 ? (
-            <div className="card text-center py-12">
-              {!docsVerified ? (
-                <>
-                  <div className="text-[15px] font-extrabold text-ink mb-1">신청 가능한 행사는 서류 검증 후 열립니다</div>
-                  <div className="t-sub mb-4">필수 서류 6종을 관리자 검증까지 마치면 <b>신청형 행사</b>가 표시됩니다.<br />지금도 <b>정보형 행사</b>는 자유롭게 둘러볼 수 있어요.</div>
-                  <div className="flex gap-2 justify-center">
-                    <Link href="/seller/documents" className="btn-primary text-[13px]">필수 서류 등록 →</Link>
-                    <Link href="/events" className="btn-secondary text-[13px]">정보형 행사 보기</Link>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="text-[14px] font-semibold text-ink mb-1">현재 신청받는 행사가 없습니다</div>
-                  <div className="t-sub">알림을 켜두면 새 공고가 뜰 때 안내드립니다</div>
-                </>
-              )}
-            </div>
-          ) : (
-            <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-              {applyEvents.map((e) => <EventCard key={e.id} event={e} />)}
-            </div>
-          )}
-        </section>
-
-        {/* 서류 알림 */}
-        <section className="mt-12">
+        {/* 필수 서류 검증 (상세) */}
+        <section className="mt-8">
           <div className="flex items-end justify-between mb-4">
             <h2 className="t-section">필수 서류 검증</h2>
             <Link href="/seller/documents" className="text-[13px] font-semibold text-accent-warm hover:text-accent-deep">
@@ -289,54 +273,39 @@ export default function DashboardPage() {
   );
 }
 
-/** '다음 할 일' — 가장 눈에 띄는 단일 액션 카드 (색 + 라벨 · 색맹 대비) */
-function NextActionCard({ action }: { action: NextAction }) {
-  const tone = {
-    danger:  { bg: 'var(--danger-bg)',  border: '#E5B8AE', chipBg: '#F6D7D1', chipText: 'var(--danger)',   dot: '#9B2C22' },
-    warning: { bg: 'var(--warning-bg)', border: '#E8D27A', chipBg: '#FBE8A5', chipText: 'var(--warning)',  dot: '#7A5B00' },
-    info:    { bg: 'var(--info-bg)',    border: '#B9C6EA', chipBg: '#D6E0F7', chipText: 'var(--info)',     dot: '#2B4B9B' },
-    neutral: { bg: 'var(--bg-surface)', border: 'var(--line)', chipBg: 'var(--bg-muted)', chipText: 'var(--ink-soft)', dot: '#8F6D00' },
-  }[action.tone];
+/** 오늘 체크 · 내 창고 재고 요약 (부족분을 색+텍스트로 병기) */
+function InventoryCard({ loading, total, low }: { loading: boolean; total: number; low: number }) {
   return (
-    <Link
-      href={action.href}
-      className="card card-hover block"
-      style={{ background: tone.bg, borderColor: tone.border }}
-    >
-      <div className="flex items-center justify-between mb-2.5">
-        <span
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-extrabold px-2.5 py-1 rounded-full"
-          style={{ background: tone.chipBg, color: tone.chipText }}
-        >
-          <span className="w-1.5 h-1.5 rounded-full" style={{ background: tone.dot }} />
-          다음 할 일 · {action.label}
-        </span>
+    <Link href="/seller/inventory" className="card card-hover block">
+      <div className="flex items-center gap-3">
+        <span className="text-[26px] leading-none shrink-0" aria-hidden>📦</span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[12.5px] font-bold text-accent-warm mb-0.5">오늘 체크 · 내 창고</div>
+          {loading ? (
+            <div className="text-[15px] font-extrabold text-text-tertiary">재고 불러오는 중…</div>
+          ) : total === 0 ? (
+            <div className="text-[15px] font-extrabold text-ink">
+              아직 등록한 재고가 없어요 <span className="text-[13px] font-semibold text-text-secondary">· 품목을 등록해보세요</span>
+            </div>
+          ) : (
+            <div className="text-[15px] font-extrabold text-ink">
+              {total}종 관리 중
+              {low > 0 ? (
+                <span className="text-danger"> · 부족 {low}종 보충 필요</span>
+              ) : (
+                <span className="text-success text-[13px] font-semibold"> · 재고 넉넉</span>
+              )}
+            </div>
+          )}
+        </div>
+        <span className="text-[18px] text-text-tertiary shrink-0">→</span>
       </div>
-      <div className="text-[18px] font-extrabold text-ink leading-snug mb-1.5">{action.title}</div>
-      <div className="t-sub mb-4" style={{ color: 'var(--text-secondary)' }}>{action.desc}</div>
-      <span className="btn-primary w-full">{action.cta} →</span>
     </Link>
   );
 }
 
-/** 활동 요약 내 핵심 지표 (큰 숫자 · 스캔용 · 접근성 상향) */
-function Metric({ label, value, sub, border }: { label: string; value: string; sub?: string; border?: boolean }) {
-  return (
-    <div className={`px-2 text-center ${border ? 'border-l border-line-faint' : ''}`}>
-      <div className="text-[12.5px] text-text-tertiary mb-1 truncate">{label}</div>
-      <div className="text-[23px] font-extrabold text-ink leading-tight tracking-[-0.02em]" style={{ fontVariantNumeric: 'tabular-nums' }}>{value}</div>
-      {sub && <div className="text-[12px] text-text-secondary mt-0.5 truncate">{sub}</div>}
-    </div>
-  );
-}
-
-/** 금액 축약 (₩234만) */
-function fmtMoney(v: number): string {
-  if (v >= 10000) return `₩${Math.round(v / 10000).toLocaleString()}만`;
-  return `₩${v.toLocaleString()}`;
-}
-
-function EventCard({ event: e }: { event: EventRow }) {
+/** 맞춤 행사 1순위 — 크게 (신청하기 CTA) */
+function BigEventCard({ event: e }: { event: EventRow }) {
   const t = eventType(e);
   const d = daysUntil(e.deadline);
   const urgent = d !== null && d <= 3;
@@ -344,13 +313,35 @@ function EventCard({ event: e }: { event: EventRow }) {
     <Link href={`/events/${e.id}`} className={`card card-hover ${t === 'apply' ? 'card-apply' : 'card-info'} block`}>
       <div className="flex items-start justify-between gap-2 mb-3">
         <span className={`badge ${t === 'apply' ? 'badge-warning' : 'badge-info'}`}>{t === 'apply' ? '신청형' : '정보형'}</span>
-        <span className={`text-[11px] font-bold ${urgent ? 'text-danger' : t === 'apply' ? 'text-warning' : 'text-info'}`}>{deadlineLabel(e.deadline)}</span>
+        <span className={`text-[13px] font-bold ${urgent ? 'text-danger' : t === 'apply' ? 'text-warning' : 'text-info'}`}>{deadlineLabel(e.deadline)}</span>
       </div>
-      <div className="t-card mb-3">{e.name}</div>
-      <div className="space-y-1.5 text-[13px] text-text-secondary">
+      <div className="text-[19px] font-extrabold text-ink leading-snug tracking-[-0.01em] mb-3">{e.name}</div>
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-[14px] text-text-secondary mb-4">
         <div className="flex gap-2"><span className="w-10 shrink-0 text-text-tertiary">일정</span><span className="text-ink font-semibold">{periodLabel(e.start_date, e.end_date)}</span></div>
         <div className="flex gap-2"><span className="w-10 shrink-0 text-text-tertiary">장소</span><span className="text-ink font-semibold">{e.region}</span></div>
         <div className="flex gap-2"><span className="w-10 shrink-0 text-text-tertiary">참가비</span><span className="text-ink font-semibold">{feeLabel(e.fee, e.fee_rate)}</span></div>
+      </div>
+      <span className="btn-primary w-full">{t === 'apply' ? '신청하기' : '자세히 보기'} →</span>
+    </Link>
+  );
+}
+
+/** 맞춤 행사 나머지 — 작게 */
+function EventMini({ event: e }: { event: EventRow }) {
+  const t = eventType(e);
+  const d = daysUntil(e.deadline);
+  const urgent = d !== null && d <= 3;
+  return (
+    <Link href={`/events/${e.id}`} className={`card card-hover ${t === 'apply' ? 'card-apply' : 'card-info'} block`}>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <span className={`badge ${t === 'apply' ? 'badge-warning' : 'badge-info'}`}>{t === 'apply' ? '신청형' : '정보형'}</span>
+        <span className={`text-[12.5px] font-bold ${urgent ? 'text-danger' : 'text-text-tertiary'}`}>{deadlineLabel(e.deadline)}</span>
+      </div>
+      <div className="t-card mb-2">{e.name}</div>
+      <div className="flex items-center gap-2 text-[13px] text-text-secondary">
+        <span className="text-ink font-semibold">{e.region}</span>
+        <span className="text-text-tertiary">·</span>
+        <span className="text-ink font-semibold">{feeLabel(e.fee, e.fee_rate)}</span>
       </div>
     </Link>
   );
