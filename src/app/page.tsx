@@ -183,9 +183,23 @@ export default function Home() {
       </section>
 
       <footer className="border-t border-line">
-        <div className="container-app py-6 flex items-center justify-between text-[12px] text-text-tertiary">
-          <span>Festival Hub</span>
-          <span>야외행사 매칭·운영 플랫폼</span>
+        <div className="container-app py-8">
+          <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
+            <div>
+              <div className="font-extrabold text-[14px] text-ink mb-1">Festival Hub</div>
+              <div className="text-[12px] text-text-tertiary">야외행사 매칭, 운영 플랫폼</div>
+            </div>
+            <nav className="flex gap-4 text-[12.5px] font-semibold text-text-secondary">
+              <Link href="/terms" className="hover:text-ink">이용약관</Link>
+              <Link href="/privacy" className="hover:text-ink">개인정보처리방침</Link>
+            </nav>
+          </div>
+          <div className="mt-5 pt-5 border-t border-line text-[11.5px] leading-[1.75] text-text-tertiary">
+            상호: 페스티벌 솔루션협회<br />
+            사업자등록번호: 275-17-02274, 통신판매업신고: 제 2023-인천연수구-1156호<br />
+            주소: 인천광역시 연수구 센트럴로 313, 비동 25층, 문의: help@festivalhub.co.kr<br />
+            <span className="mt-2 inline-block">© 2026 Festival Hub. All rights reserved.</span>
+          </div>
         </div>
       </footer>
     </main>
