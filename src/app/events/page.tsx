@@ -102,6 +102,13 @@ export default function EventsListPage() {
   const [locBusy, setLocBusy] = useState(false);
   const [locError, setLocError] = useState('');
   const [q, setQ] = useState('');
+  const [debouncedQ, setDebouncedQ] = useState('');
+
+  // 검색어 디바운스(300ms) · 타이핑 매 글자마다 서버 조회되는 것 방지
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
 
   // "내 주변 가까운 순": 위치 권한 요청 → 내 좌표 확보 후 거리순 정렬
   function requestNearSort() {
@@ -161,7 +168,7 @@ export default function EventsListPage() {
       setLoading(true);
       setError(null);
       try {
-        const data = await fetchEvents({ q: q || undefined });
+        const data = await fetchEvents({ q: debouncedQ || undefined });
         if (!cancelled) setEvents(data);
       } catch (e) {
         if (!cancelled) {
@@ -173,7 +180,7 @@ export default function EventsListPage() {
       }
     })();
     return () => { cancelled = true; };
-  }, [q]);
+  }, [debouncedQ]);
 
   // 자격 미충족(서류 미검증)·비로그인 → 정보형 행사만. 정지·반려는 완전 잠금(아래).
   const qualified = !!gate && (gate.role === 'host' || gate.role === 'admin' || (gate.role === 'seller' && gate.status === '정상' && gate.docsVerified));
