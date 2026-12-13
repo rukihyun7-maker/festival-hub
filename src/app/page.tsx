@@ -23,7 +23,7 @@ export default function Home() {
 
       {/* 히어로 */}
       <section className="relative overflow-hidden pt-16 pb-40 text-center">
-        <FestivalBackdrop tone="light" image="/hero/festival-landing.png" />
+        <FestivalBackdrop tone="light" image="/hero/festival-landing.webp" />
         <div className="relative container-app">
           <span className="badge badge-warning mb-6 inline-flex">야외행사 매칭 플랫폼</span>
           <h1
@@ -62,7 +62,7 @@ export default function Home() {
             title="입점 파트너"
             desc="푸드트럭·음식부스 사업자"
             points={['오늘 날씨·상권 보고 자리 찾기', '손익 시뮬레이터로 순익 예측', '내 창고 재고 관리', '서류 한 번 등록·자동 첨부', '맞춤 행사·마감 알림']}
-            image="/hero/card-partner.png"
+            image="/hero/card-partner.webp"
             imagePos="left center"
             cta={{ label: '파트너로 시작하기 →', href: '/signup' }}
           />
@@ -71,7 +71,7 @@ export default function Home() {
             title="행사 주최"
             desc="축제·팝업·플리마켓 운영"
             points={['행사 등록·부문별 모집 공고', '신청자 적합도로 매칭 판단', '검증된 파트너 선택·승인', '입점 확인증·정산까지 관리']}
-            image="/hero/card-host.png"
+            image="/hero/card-host.webp"
             imagePos="right center"
             cta={{ label: '주최로 시작하기 →', href: '/signup' }}
           />
