@@ -95,6 +95,7 @@ export default function SignupPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [needConfirm, setNeedConfirm] = useState(false);
+  const [bizUploadFailed, setBizUploadFailed] = useState(false);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaBlocked, setCaptchaBlocked] = useState(false); // 위젯 로드 실패(차단) → 소프트 통과
   const captchaPending = captchaEnabled && !captchaToken && !captchaBlocked;
@@ -188,6 +189,7 @@ export default function SignupPage() {
       }
       if (uid && role === 'seller' && bizFile) {
         const ok = await uploadSignupDoc(uid, 'business_reg', bizFile);
+        setBizUploadFailed(!ok);
         if (!ok) {
           try {
             const dataUrl = await fileToStoredDataUrl(bizFile);
@@ -244,9 +246,15 @@ export default function SignupPage() {
             <li><b className="text-ink">2.</b> <b>관리자 승인</b>을 기다립니다 (결과는 이 이메일로 안내)</li>
             <li><b className="text-ink">3.</b> 승인되면 <b>로그인</b>하여 서비스를 이용</li>
           </ol>
-          {role === 'seller' && (
+          {role === 'seller' && !bizUploadFailed && (
             <div className="text-[12px] text-text-secondary leading-relaxed p-3 rounded-input mb-5" style={{ background: 'var(--info-soft, #F4F7FE)' }}>
               승인 후 로그인하여 <b>[필수 서류]</b>(사업자등록증 등)를 등록·검증받으면 행사 찾기·신청을 이용할 수 있습니다.
+            </div>
+          )}
+          {role === 'seller' && bizUploadFailed && (
+            <div className="text-[12px] text-ink leading-relaxed p-3 rounded-input mb-5 text-left" style={{ background: '#FBF3EC', border: '1px solid #F0DAC9' }}>
+              <b>사업자등록증 전송이 지연되었습니다.</b><br />
+              접수는 완료되었으나 서류가 서버에 저장되지 못했습니다. 같은 기기에서 로그인하면 자동으로 다시 전송되며, 그렇지 않은 경우 담당자가 보내는 재제출 링크로 다시 올려 주시면 됩니다.
             </div>
           )}
           {role === 'host' && (

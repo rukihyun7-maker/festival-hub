@@ -79,6 +79,30 @@ export default function AdminUsersPage() {
     }
   }
 
+  /** 사업자등록증 재제출 요청 메일 발송 (가입 심사 파트너 전용) */
+  async function requestDoc(profileId: string) {
+    if (!confirm('이 파트너에게 사업자등록증 재제출 링크를 메일로 보낼까요?\n가입자는 로그인 없이 링크에서 서류를 올릴 수 있습니다.')) return;
+    setUpdatingId(profileId);
+    try {
+      const res = await fetch('/api/admin/request-doc', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: profileId }),
+      });
+      const j = await res.json().catch(() => ({} as { error?: string; skipped?: boolean; link?: string }));
+      if (!res.ok) { alert('재요청 실패: ' + (j?.error || res.status)); return; }
+      if (j?.skipped) {
+        alert('재제출 링크를 생성했지만 메일은 발송되지 않았습니다. (RESEND_API_KEY 미설정)\n\n아래 링크를 직접 전달해 주세요:\n' + (j.link || ''));
+      } else {
+        alert('사업자등록증 재제출 요청 메일을 보냈습니다.');
+      }
+    } catch (e) {
+      alert('재요청 실패: ' + (e as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   /** 가입 승인/반려 (파트너·주최 공통) → 상태 변경 후 안내 메일 발송 */
   async function decide(profileId: string, decision: 'approved' | 'rejected') {
     const status: SellerStatus = decision === 'approved' ? '정상' : '반려';
@@ -273,6 +297,7 @@ export default function AdminUsersPage() {
                         const st = p.status ?? '정상';
                         if (st === '가입 심사') return (
                           <>
+                            <button disabled={updatingId === p.id} onClick={() => requestDoc(p.id)} className="text-[12px] font-semibold text-text-secondary hover:text-ink px-2 py-1.5 rounded-input border border-line">서류 재요청</button>
                             <button disabled={updatingId === p.id} onClick={() => decide(p.id, 'rejected')} className="text-[12px] text-danger hover:underline font-semibold px-1">반려</button>
                             <button disabled={updatingId === p.id} onClick={() => decide(p.id, 'approved')} className="btn-primary text-[12px] py-1.5 px-3">가입 승인</button>
                           </>
