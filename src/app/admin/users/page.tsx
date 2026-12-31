@@ -29,6 +29,8 @@ export default function AdminUsersPage() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [bump, setBump] = useState(0);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [bulkSending, setBulkSending] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -52,6 +54,9 @@ export default function AdminUsersPage() {
     }, 250); // debounce
     return () => { cancelled = true; clearTimeout(t); };
   }, [q, roleFilter, bump]);
+
+  // 검색·필터 변경 시 선택 초기화(목록이 바뀌므로)
+  useEffect(() => { setSelected(new Set()); }, [q, roleFilter]);
 
   async function changeRole(profileId: string, role: 'seller' | 'host' | 'admin') {
     if (!confirm(`이 계정의 권한을 ${role}로 변경하시겠어요?`)) return;
@@ -121,6 +126,47 @@ export default function AdminUsersPage() {
       alert('발송 실패: ' + (e as Error).message);
     } finally {
       setUpdatingId(null);
+    }
+  }
+
+  function toggleSelect(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  /** 현재 목록의 입점 파트너 전체 선택/해제 */
+  function toggleSelectAll(sellerIds: string[]) {
+    setSelected((prev) => {
+      const allSelected = sellerIds.length > 0 && sellerIds.every((id) => prev.has(id));
+      return allSelected ? new Set() : new Set(sellerIds);
+    });
+  }
+
+  /** 선택한 파트너에게 독려 메일 일괄 발송 */
+  async function bulkNudge() {
+    const ids = [...selected];
+    if (ids.length === 0) return;
+    if (!confirm(`선택한 ${ids.length}명에게 접속 독려 메일을 보낼까요?`)) return;
+    setBulkSending(true);
+    try {
+      const res = await fetch('/api/admin/nudge-users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userIds: ids }),
+      });
+      const j = await res.json().catch(() => ({} as { error?: string; sent?: number; skipped?: number; failed?: number; note?: string }));
+      if (!res.ok) { alert('발송 실패: ' + (j?.error || res.status)); return; }
+      if (j?.note) { alert(j.note); return; }
+      alert(`독려 메일 발송 완료\n성공 ${j.sent ?? 0}건` + ((j.skipped ?? 0) ? ` · 건너뜀 ${j.skipped}건(대상 아님/이메일 없음)` : '') + ((j.failed ?? 0) ? ` · 실패 ${j.failed}건` : ''));
+      setSelected(new Set());
+      setBump((b) => b + 1);
+    } catch (e) {
+      alert('발송 실패: ' + (e as Error).message);
+    } finally {
+      setBulkSending(false);
     }
   }
 
@@ -263,6 +309,33 @@ export default function AdminUsersPage() {
         ) : (
           <>
           {(() => {
+            const sellerIds = profiles.filter((p) => p.role === 'seller').map((p) => p.id);
+            if (sellerIds.length === 0) return null;
+            const allSelected = sellerIds.every((id) => selected.has(id));
+            return (
+              <div className="flex items-center justify-between gap-3 mb-3 px-3 py-2.5 rounded-input" style={{ background: 'var(--surface-soft, #F4F2EC)' }}>
+                <label className="flex items-center gap-2 cursor-pointer select-none text-[13px] font-semibold text-ink">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={() => toggleSelectAll(sellerIds)}
+                    className="w-4 h-4 accent-[#C9622E] cursor-pointer"
+                  />
+                  파트너 전체 선택
+                </label>
+                {selected.size > 0 ? (
+                  <div className="flex items-center gap-2">
+                    <span className="text-[12px] text-text-secondary">{selected.size}명 선택</span>
+                    <button onClick={() => setSelected(new Set())} className="text-[12px] font-semibold text-text-secondary hover:text-ink px-2.5 py-1.5 rounded-input border border-line">선택 해제</button>
+                    <button disabled={bulkSending} onClick={bulkNudge} className="btn-primary text-[12px] py-1.5 px-3">{bulkSending ? '발송 중…' : '독려 메일 발송'}</button>
+                  </div>
+                ) : (
+                  <span className="text-[12px] text-text-tertiary">체크 후 한 번에 독려 메일을 보낼 수 있어요</span>
+                )}
+              </div>
+            );
+          })()}
+          {(() => {
             const sellers = profiles.filter((p) => p.role === 'seller');
             if (sellers.length === 0) return null;
             const now = Date.now();
@@ -290,7 +363,20 @@ export default function AdminUsersPage() {
           <div className="card p-0 overflow-hidden">
             {profiles.map((p, i) => (
               <div key={p.id} className={i !== profiles.length - 1 ? 'border-b border-line-faint' : ''}>
-              <div className={`grid gap-4 items-center p-5 hover:bg-surface-sunken transition-colors`} style={{ gridTemplateColumns: 'auto minmax(200px, 2fr) minmax(120px, 1fr) auto' }}>
+              <div className={`grid gap-4 items-center p-5 hover:bg-surface-sunken transition-colors`} style={{ gridTemplateColumns: 'auto auto minmax(200px, 2fr) minmax(120px, 1fr) auto' }}>
+                {/* 선택 체크박스 (입점 파트너만) */}
+                <div className="w-5 flex items-center justify-center">
+                  {p.role === 'seller' && (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(p.id)}
+                      onChange={() => toggleSelect(p.id)}
+                      className="w-4 h-4 accent-[#C9622E] cursor-pointer"
+                      aria-label={`${p.name} 선택`}
+                    />
+                  )}
+                </div>
+
                 {/* 아바타 */}
                 <div className={`w-10 h-10 rounded-pill flex items-center justify-center font-extrabold text-[14px] ${
                   p.role === 'admin' ? 'bg-ink text-accent' : p.role === 'host' ? 'bg-info-bar text-white' : 'bg-accent text-ink'
