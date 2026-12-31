@@ -103,6 +103,27 @@ export default function AdminUsersPage() {
     }
   }
 
+  /** 미로그인 독려 메일 단건 발송 */
+  async function nudgeUser(profileId: string) {
+    if (!confirm('이 파트너에게 접속 독려 메일을 보낼까요?')) return;
+    setUpdatingId(profileId);
+    try {
+      const res = await fetch('/api/admin/nudge-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: profileId }),
+      });
+      const j = await res.json().catch(() => ({} as { error?: string; skipped?: boolean }));
+      if (!res.ok) { alert('발송 실패: ' + (j?.error || res.status)); return; }
+      if (j?.skipped) alert('메일이 발송되지 않았습니다. (RESEND_API_KEY 미설정)');
+      else { alert('독려 메일을 보냈습니다.'); setBump((b) => b + 1); }
+    } catch (e) {
+      alert('발송 실패: ' + (e as Error).message);
+    } finally {
+      setUpdatingId(null);
+    }
+  }
+
   /** 가입 승인/반려 (파트너·주최 공통) → 상태 변경 후 안내 메일 발송 */
   async function decide(profileId: string, decision: 'approved' | 'rejected') {
     const status: SellerStatus = decision === 'approved' ? '정상' : '반려';
@@ -339,7 +360,10 @@ export default function AdminUsersPage() {
                           <button disabled={updatingId === p.id} onClick={() => changeStatus(p.id, '정상', '정지를 해제하시겠어요?')} className="btn-secondary text-[12px] py-1.5 px-3">정지 해제</button>
                         );
                         return (
-                          <button disabled={updatingId === p.id} onClick={() => changeStatus(p.id, '정지', '이 파트너의 이용을 정지하시겠어요? 신규 신청이 차단됩니다.')} className="text-[12px] text-danger hover:underline font-semibold">이용 정지</button>
+                          <>
+                            <button disabled={updatingId === p.id} onClick={() => nudgeUser(p.id)} className="text-[12px] font-semibold text-text-secondary hover:text-ink px-2 py-1.5 rounded-input border border-line">독려 메일</button>
+                            <button disabled={updatingId === p.id} onClick={() => changeStatus(p.id, '정지', '이 파트너의 이용을 정지하시겠어요? 신규 신청이 차단됩니다.')} className="text-[12px] text-danger hover:underline font-semibold">이용 정지</button>
+                          </>
                         );
                       })()}
                     </>
