@@ -21,7 +21,7 @@ export function buildInactiveNudgeEmail(name: string, days: number | null) {
           새로 열린 행사와 모집 공고는 물론, 뉴스레터와 유용한 정보까지 쌓였습니다.
           로그인하셔서 Festival Hub의 다양한 기능을 둘러보세요.
         </p>
-        <a href="${NUDGE_APP_URL}/login" style="display:inline-block;background:${brand};color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">로그인하기</a>
+        <a href="${NUDGE_APP_URL}/login" style="display:inline-block;background:${brand};color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">로그인해보기</a>
         <p style="font-size:12px;color:#9A9182;line-height:1.7;margin:18px 0 0;">
           알림이 불필요하시면 로그인 후 설정에서 조정하실 수 있습니다.
         </p>
