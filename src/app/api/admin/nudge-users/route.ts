@@ -34,7 +34,7 @@ export async function POST(req: Request) {
 
   const { data: rows, error } = await admin
     .from('profiles')
-    .select('id, email, name, business_name, role, last_active_at')
+    .select('id, email, name, business_name, role, last_active_at, created_at')
     .in('id', ids);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -47,8 +47,9 @@ export async function POST(req: Request) {
 
   for (const p of rows ?? []) {
     if (p.role !== 'seller' || !p.email) { skipped++; continue; }
-    const days = p.last_active_at ? Math.floor((now - new Date(p.last_active_at).getTime()) / 86400000) : null;
-    const { subject, html } = buildInactiveNudgeEmail(p.business_name ?? p.name ?? '파트너', days);
+    const lastDays = p.last_active_at ? Math.floor((now - new Date(p.last_active_at).getTime()) / 86400000) : null;
+    const joinedDays = p.created_at ? Math.floor((now - new Date(p.created_at).getTime()) / 86400000) : null;
+    const { subject, html } = buildInactiveNudgeEmail(p.business_name ?? p.name ?? '파트너', { lastDays, joinedDays });
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',

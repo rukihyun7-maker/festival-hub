@@ -54,11 +54,12 @@ export async function GET(req: Request) {
     if (nudgedMs > cutoffMs) continue;
 
     if (!p.email) { candidates.push(p.id); continue; }
-    const days = p.last_active_at ? Math.floor((now - new Date(p.last_active_at).getTime()) / 86400000) : null;
+    const lastDays = p.last_active_at ? Math.floor((now - new Date(p.last_active_at).getTime()) / 86400000) : null;
+    const joinedDays = p.created_at ? Math.floor((now - new Date(p.created_at).getTime()) / 86400000) : null;
 
     if (!mailKey) { skippedNoMail++; candidates.push(p.id); continue; }
 
-    const { subject, html } = buildInactiveNudgeEmail(p.business_name ?? p.name ?? '파트너', days);
+    const { subject, html } = buildInactiveNudgeEmail(p.business_name ?? p.name ?? '파트너', { lastDays, joinedDays });
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',

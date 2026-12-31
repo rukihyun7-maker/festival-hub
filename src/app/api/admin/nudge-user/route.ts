@@ -27,7 +27,7 @@ export async function POST(req: Request) {
   if (!userId) return NextResponse.json({ error: '잘못된 요청' }, { status: 400 });
 
   const { data: target } = await supabase
-    .from('profiles').select('email, name, business_name, role, last_active_at').eq('id', userId).maybeSingle();
+    .from('profiles').select('email, name, business_name, role, last_active_at, created_at').eq('id', userId).maybeSingle();
   if (!target) return NextResponse.json({ error: '대상을 찾을 수 없습니다' }, { status: 404 });
   if (target.role !== 'seller') return NextResponse.json({ error: '입점 파트너만 발송할 수 있습니다' }, { status: 400 });
   if (!target.email) return NextResponse.json({ error: '대상 이메일을 찾을 수 없습니다' }, { status: 404 });
@@ -36,10 +36,10 @@ export async function POST(req: Request) {
   if (!key) return NextResponse.json({ ok: true, skipped: true, note: 'RESEND_API_KEY 미설정 — 메일 미발송' });
 
   const from = process.env.EMAIL_FROM || 'Festival Hub <noreply@festivalhub.co.kr>';
-  const days = target.last_active_at
-    ? Math.floor((Date.now() - new Date(target.last_active_at).getTime()) / 86400000)
-    : null;
-  const { subject, html } = buildInactiveNudgeEmail(target.business_name ?? target.name ?? '파트너', days);
+  const nowMs = Date.now();
+  const lastDays = target.last_active_at ? Math.floor((nowMs - new Date(target.last_active_at).getTime()) / 86400000) : null;
+  const joinedDays = target.created_at ? Math.floor((nowMs - new Date(target.created_at).getTime()) / 86400000) : null;
+  const { subject, html } = buildInactiveNudgeEmail(target.business_name ?? target.name ?? '파트너', { lastDays, joinedDays });
 
   const r = await fetch('https://api.resend.com/emails', {
     method: 'POST',

@@ -3,9 +3,21 @@
  */
 export const NUDGE_APP_URL = 'https://festivalhub.co.kr';
 
-export function buildInactiveNudgeEmail(name: string, days: number | null) {
+/**
+ * @param lastDays   마지막 로그인 이후 경과일(없으면 null)
+ * @param joinedDays 가입 이후 경과일(없으면 null) · 로그인 이력이 없을 때 안내용
+ */
+export function buildInactiveNudgeEmail(
+  name: string,
+  { lastDays, joinedDays }: { lastDays: number | null; joinedDays: number | null },
+) {
   const brand = '#C9622E';
-  const when = days == null ? '가입 후 아직 한 번도' : `${days}일째`;
+  const periodLine =
+    lastDays != null
+      ? `마지막 로그인하신 지 ${lastDays}일이 지났어요.`
+      : joinedDays != null
+        ? `가입하신 지 ${joinedDays}일이 되었어요.`
+        : '오랜만이에요.';
   return {
     subject: '[Festival Hub] 오랜만이에요, 다양한 소식이 기다리고 있어요',
     html: `
@@ -17,8 +29,8 @@ export function buildInactiveNudgeEmail(name: string, days: number | null) {
       <div style="padding:28px;">
         <div style="font-size:19px;font-weight:800;color:#1A140C;margin-bottom:10px;">다양한 기능이 기다리고 있어요</div>
         <p style="font-size:14px;color:#4A4436;line-height:1.75;margin:0 0 18px;">
-          <b>${name}</b>님, ${when} 접속하지 않으셨어요.
-          새로 열린 행사와 모집 공고는 물론, 뉴스레터와 유용한 정보까지 쌓였습니다.
+          <b>${name}</b>님, ${periodLine}
+          그동안 새로 열린 행사와 모집 공고는 물론, 뉴스레터와 유용한 정보까지 쌓였습니다.
           로그인하셔서 Festival Hub의 다양한 기능을 둘러보세요.
         </p>
         <a href="${NUDGE_APP_URL}/login" style="display:inline-block;background:${brand};color:#fff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 22px;border-radius:10px;">로그인해보기</a>
