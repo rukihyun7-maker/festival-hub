@@ -912,6 +912,14 @@ export async function fetchAllProfiles(opts?: { q?: string; role?: 'seller' | 'h
   return (data ?? []) as Profile[];
 }
 
+/** 로그인 시 마지막 접속 시각 갱신 (실패·컬럼 미배포는 조용히 무시) */
+export async function touchLastActive(profileId: string): Promise<void> {
+  try {
+    const supabase = createClient();
+    await supabase.from('profiles').update({ last_active_at: new Date().toISOString() }).eq('id', profileId);
+  } catch { /* noop */ }
+}
+
 export async function updateProfileRole(profileId: string, role: 'seller' | 'host' | 'admin'): Promise<void> {
   const supabase = createClient();
   const { error } = await supabase.from('profiles').update({ role }).eq('id', profileId);

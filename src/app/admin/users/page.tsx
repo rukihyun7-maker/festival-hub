@@ -240,6 +240,32 @@ export default function AdminUsersPage() {
             <div className="t-sub">검색어나 필터를 조정해보세요</div>
           </div>
         ) : (
+          <>
+          {(() => {
+            const sellers = profiles.filter((p) => p.role === 'seller');
+            if (sellers.length === 0) return null;
+            const now = Date.now();
+            const daysOf = (iso?: string | null) => (iso ? Math.floor((now - new Date(iso).getTime()) / 86400000) : null);
+            const active7 = sellers.filter((p) => { const d = daysOf(p.last_active_at); return d != null && d <= 7; }).length;
+            const stale15 = sellers.filter((p) => { const d = daysOf(p.last_active_at); return d == null || d >= 15; }).length;
+            const never = sellers.filter((p) => !p.last_active_at).length;
+            return (
+              <div className="flex items-stretch gap-0 mb-4 rounded-input overflow-hidden" style={{ background: 'var(--surface-soft, #F4F2EC)' }}>
+                <div className="flex-1 px-4 py-3 text-center">
+                  <div className="text-[18px] font-extrabold text-ink tabular-nums">{sellers.length}</div>
+                  <div className="text-[11px] text-text-secondary mt-0.5">입점 파트너</div>
+                </div>
+                <div className="flex-1 px-4 py-3 text-center border-l border-line-faint">
+                  <div className="text-[18px] font-extrabold text-success tabular-nums">{active7}</div>
+                  <div className="text-[11px] text-text-secondary mt-0.5">최근 7일 접속</div>
+                </div>
+                <div className="flex-1 px-4 py-3 text-center border-l border-line-faint">
+                  <div className="text-[18px] font-extrabold text-danger tabular-nums">{stale15}</div>
+                  <div className="text-[11px] text-text-secondary mt-0.5">15일+ 미접속{never ? ` (미접속 ${never})` : ''}</div>
+                </div>
+              </div>
+            );
+          })()}
           <div className="card p-0 overflow-hidden">
             {profiles.map((p, i) => (
               <div key={p.id} className={i !== profiles.length - 1 ? 'border-b border-line-faint' : ''}>
@@ -266,6 +292,10 @@ export default function AdminUsersPage() {
                     {p.region && `${p.region} · `}가입 {new Date(p.created_at).toLocaleDateString('ko-KR')}
                     {p.phone && ` · ${p.phone}`}
                   </div>
+                  {p.role === 'seller' && (() => {
+                    const a = lastAccessLabel(p.last_active_at);
+                    return <div className={`text-[11px] mt-0.5 font-semibold ${a.stale ? 'text-danger' : 'text-text-secondary'}`}>마지막 접속: {a.text}</div>;
+                  })()}
                 </div>
 
                 {/* 권한 변경 */}
@@ -352,6 +382,7 @@ export default function AdminUsersPage() {
               </div>
             ))}
           </div>
+          </>
         )}
 
         {/* 안내 */}
@@ -364,6 +395,15 @@ export default function AdminUsersPage() {
       </div>
     </main>
   );
+}
+
+/** 마지막 접속 표기 · 15일 이상/미접속은 stale */
+function lastAccessLabel(iso?: string | null): { text: string; stale: boolean } {
+  if (!iso) return { text: '아직 접속 안 함', stale: true };
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+  if (days <= 0) return { text: '오늘', stale: false };
+  if (days === 1) return { text: '어제', stale: false };
+  return { text: `${days}일 전`, stale: days >= 15 };
 }
 
 function RoleBadge({ role }: { role: string }) {
