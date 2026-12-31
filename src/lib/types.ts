@@ -207,6 +207,8 @@ export interface Profile {
   points?: number;               // v35: 보유 포인트
   referred_by?: string | null;   // v35: 추천인 id
   is_super_admin?: boolean;      // v45: 메인(최고) 관리자 · 관리자 계정 생성/삭제 권한
+  last_active_at?: string | null;     // v60: 마지막 로그인(접속) 시각
+  inactive_nudged_at?: string | null; // v60: 미로그인 독려 메일 마지막 발송 시각
   created_at: string;
   updated_at: string;
 }

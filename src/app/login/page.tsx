@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { fetchMyProfile, fetchPlatformSettings, flushPendingBizDoc, flushPendingBusinessCard } from '@/lib/supabase/queries';
+import { fetchMyProfile, fetchPlatformSettings, flushPendingBizDoc, flushPendingBusinessCard, touchLastActive } from '@/lib/supabase/queries';
 import Turnstile, { captchaEnabled } from '@/components/Turnstile';
 import FestivalBackdrop from '@/components/FestivalBackdrop';
 import type { Role, Profile } from '@/lib/types';
@@ -88,6 +88,7 @@ export default function LoginPage() {
     // 세션이 살아 있는 지금, 가입 시 서버 업로드가 실패해 localStorage에 남은 서류를 업로드(복구).
     // 승인 게이트로 대시보드 flush가 막히는 계정도 여기서 서류가 채워져 관리자가 검토 가능.
     if (p) {
+      void touchLastActive(p.id); // 마지막 접속 기록 (실패 무시)
       try {
         if (p.role === 'seller') await flushPendingBizDoc(p.id);
         if (p.role === 'host') await flushPendingBusinessCard(p.id);
