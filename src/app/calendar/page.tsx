@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import AppNav from '@/components/AppNav';
+import DayWeather from '@/components/DayWeather';
 import {
   fetchMyProfile, fetchMyHostEvents, fetchMyApplications, fetchMyFavorites,
   fetchMyPersonalEvents, addPersonalEvent, deletePersonalEvent, fetchEvents,
@@ -333,6 +334,9 @@ export default function CalendarPage() {
                       <button onClick={() => setSelectedDay(null)} className="text-[12px] font-semibold text-accent-warm hover:text-accent-deep">이 달 전체 보기</button>
                     )}
                   </div>
+                  {selectedDay && (
+                    <DayWeather year={cursor.y} month0={cursor.m} day={selectedDay} region={fRegion} />
+                  )}
                   {listEvents.length === 0 ? (
                     <div className="card text-center py-10">
                       <div className="text-[14px] font-semibold text-ink mb-1">{selectedDay ? '이 날 일정이 없습니다' : view === 'all' ? '이 달 행사가 없습니다' : '이 달 일정이 없습니다'}</div>
